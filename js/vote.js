@@ -1,6 +1,9 @@
 /**
  * 투표 화면 (index.html) — 만능 투표
  *
+ *  여러 투표: 주소에 ?p=투표 가 있으면 그 투표로 바로. 없으면 '지금 열린 투표' 카드에서 고르기
+ *   (열린 투표가 하나뿐이면 바로 들어감). 학급·직책은 학교 공통, 반 방식(cmode)은 투표마다
+ *
  *  첫 화면 버튼 = 관리자가 ⚙️ 설정에서 정한 '투표 대상'(groups) 순서대로
  *   how=tally : 교직원 코드 → 반 → 작품(후보·보기)마다 손 든 학생 수 → 한 번에 제출 (담임 거수)
  *   how=ind   : 반 → 번호 → 고르기 → 투표 (학생 한 명씩, 반 아이패드를 돌려 가며)
@@ -22,6 +25,7 @@ var V = {
   config: null, groups: null, classes: null, staff: null, works: null,
   voted: {}, svoted: {}, tallied: {},
   ready: false, screen: 'home', gid: '',
+  pid: '', fixed: '', plist: null, cls0: null, cmode: {}, offs: [],   // 여러 투표: 지금 투표·고정 주소·목록·학급 원본·반 방식
   who: null,            // {type:'stu', cls, num} | {type:'staff', sid, r} | {type:'tally', cls}
   order: [], picks: [],
   key: store('av_sk') || ''   // 교직원 코드 (이 기기에만 기억)
@@ -32,19 +36,72 @@ function C() { return cfgOf(V.config); }
 fbReady.then(boot, fbFail);
 
 function boot() {
-  var need = { config: 0, groups: 0, classes: 0, staff: 0, works: 0 };
-  function done(k) {
-    return function (v) {
-      V[k] = v || {}; need[k] = 1;
-      if (!V.ready && Object.keys(need).every(function (x) { return need[x]; })) { V.ready = true; home(); }
-      else if (V.ready) refresh(k);
-    };
+  V.fixed = new URLSearchParams(location.search).get('p') || '';
+  // 학교 공통(학급 인원·직책)은 한 번만 구독
+  FB.on('classes', function (v) { V.cls0 = v || {}; mergeMode(); if (V.ready) refresh('classes'); else tryReady(); });
+  FB.on('staff', function (v) { V.staff = v || {}; if (V.ready) refresh('staff'); else tryReady(); });
+  FB.on('plist', function (v) {
+    V.plist = v || {};
+    if (V.pid && !V.plist[V.pid]) { V.pid = ''; FB.setPoll(''); }        // 지금 투표가 지워짐
+    if (!V.pid) return choose();
+    if (V.screen === 'home') home();                                   // '다른 투표' 버튼 갱신
+  }, function () {
+    main().innerHTML = '<section class="hero fadein"><div class="hero-ico">🛠️</div><h1>준비하고 있어요</h1><p class="muted">선생님이 투표 앱을 고치는 중이에요. 잠시 뒤에 새로고침해 주세요.</p></section>';
+  });
+  $('goHome').onclick = function () {
+    if (V.screen === 'vote' && V.picks.length && !confirm('고른 것이 지워져요. 처음으로 갈까요?')) return;
+    if (V.pid) home(); else choose();
+  };
+}
+function openPids() {
+  return Object.keys(V.plist || {}).filter(function (k) { return V.plist[k].open; })
+    .sort(function (a, b) { return (V.plist[a].o || 0) - (V.plist[b].o || 0); });
+}
+/** 투표 고르기: 주소에 정해진 투표 → 그것 / 열린 투표 하나 → 바로 / 여럿 → 카드 */
+function choose() {
+  if (!V.plist) return;
+  if (V.fixed) {
+    if (V.plist[V.fixed]) return enter(V.fixed);
+    V.fixed = '';
+    toast('주소의 투표를 찾지 못해서 투표 목록을 보여 줄게요.', 4000);
   }
-  Object.keys(need).forEach(function (k) { FB.on(k, done(k)); });
-  FB.on('voted', function (v) { V.voted = v || {}; if (V.ready) refresh('voted'); });
-  FB.on('svoted', function (v) { V.svoted = v || {}; if (V.ready) refresh('svoted'); });
-  FB.on('tallied', function (v) { V.tallied = v || {}; if (V.ready) refresh('tallied'); });
-  $('goHome').onclick = function () { if (V.screen === 'vote' && V.picks.length && !confirm('고른 것이 지워져요. 처음으로 갈까요?')) return; home(); };
+  var ids = openPids();
+  if (ids.length === 1) return enter(ids[0]);
+  V.screen = 'list'; V.who = null; setWho(''); hideBar(); $('appTitle').textContent = '우리 학교 투표';
+  main().innerHTML = '<section class="hero fadein"><div class="hero-ico">🗳️</div><h1>' + (ids.length ? '어떤 투표를 할까요?' : '지금 열린 투표가 없어요') + '</h1>' +
+    '<p class="muted">' + (ids.length ? '선생님이 알려 준 투표를 눌러 주세요.' : '선생님이 투표를 열어 주시면 여기에 나와요.') + '</p></section>' +
+    '<div class="paths fadein">' + ids.map(function (k) {
+      var l = V.plist[k];
+      return '<button class="path" data-p="' + k + '"><span>' + esc(l.ico || '🗳️') + '</span><b>' + esc(l.t) + '</b><small>🟢 투표 중</small></button>';
+    }).join('') + '</div>';
+  main().querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { enter(b.dataset.p); }; });
+}
+/** 투표 하나로 들어가기: 투표마다 다른 데이터만 새로 구독 */
+function enter(pid) {
+  V.offs.forEach(function (off) { try { off(); } catch (e) {} }); V.offs = [];
+  V.pid = pid; FB.setPoll(pid); V.ready = false;
+  V.config = V.groups = V.works = null; V.cmode = null; V.voted = {}; V.svoted = {}; V.tallied = {};
+  main().innerHTML = '<p class="muted center" style="margin-top:40px">불러오는 중…</p>';
+  ['config', 'groups', 'cmode', 'works'].forEach(function (k) {
+    V.offs.push(FB.on(k, function (v) {
+      if (V.pid !== pid) return;
+      if (k === 'cmode') { V.cmode = v || {}; mergeMode(); k = 'classes'; } else V[k] = v || {};
+      if (V.ready) refresh(k); else tryReady();
+    }));
+  });
+  [['voted', 'voted'], ['svoted', 'svoted'], ['tallied', 'tallied']].forEach(function (x) {
+    V.offs.push(FB.on(x[0], function (v) { if (V.pid !== pid) return; V[x[1]] = v || {}; if (V.ready) refresh(x[0]); }));
+  });
+}
+function tryReady() {
+  if (V.ready || !V.pid) return;
+  if (V.config && V.groups && V.works && V.cmode && V.cls0 && V.staff) { V.ready = true; mergeMode(); home(); }
+}
+/** 학급(공통) + 이 투표의 반 방식 → V.classes[c].mode */
+function mergeMode() {
+  var out = {}, cm = V.cmode || {};
+  Object.keys(V.cls0 || {}).forEach(function (c) { out[c] = { n: V.cls0[c].n, nums: V.cls0[c].nums, mode: cm[c] || 'none' }; });
+  V.classes = out;
 }
 
 /** 데이터가 바뀌면 지금 화면만 다시 그린다(고르는 중에는 흐트러지지 않게 최소한만) */
@@ -105,8 +162,10 @@ function home() {
       return '<button class="path" data-g="' + g + '"' + dis + '><span>' + esc(x.ico || '🗳️') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.sub || HOWS[x.how] || '') + '</small></button>';
     }).join('') + '</div>' +
     (gids.length ? '' : '<p class="muted center">투표 대상이 아직 없어요. 선생님께 알려 주세요.</p>') +
-    '<button class="btn ghost sm allv" id="allV"' + (n ? '' : ' disabled') + '>📺 ' + esc(c.T.opt) + ' 모두 보기 (연속 재생)</button>';
+    '<button class="btn ghost sm allv" id="allV"' + (n ? '' : ' disabled') + '>📺 ' + esc(c.T.opt) + ' 모두 보기 (연속 재생)</button>' +
+    (!V.fixed && openPids().filter(function (k) { return k !== V.pid; }).length ? '<button class="btn ghost sm allv" id="otherP">🗂️ 다른 투표 하기</button>' : '');
   if ($('goLast')) $('goLast').onclick = function () { nums(last); };
+  if ($('otherP')) $('otherP').onclick = function () { V.offs.forEach(function (off) { try { off(); } catch (e) {} }); V.offs = []; V.pid = ''; FB.setPoll(''); V.ready = false; choose(); };
   main().querySelectorAll('.path').forEach(function (b) {
     b.onclick = function () {
       var g = V.groups[b.dataset.g]; V.gid = b.dataset.g;

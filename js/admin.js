@@ -2,8 +2,10 @@
  * 관리자 화면 (admin.html) — 만능 투표, 담당 교사
  *
  *  - 로그인: hosts/{내 uid}에 비밀번호를 쓰고 규칙이 secret/pin과 같으면 관리자로 인정(골든벨·크리스마스트리와 같은 방식)
- *  - 처음 들어오면 기본 학급(1-1 … 6-2, 25명)·투표 대상 3개·교직원 직책·설정을 채운다
- *    (예전 공익광고 데이터는 그대로 두고 빠진 설정·투표 대상만 채운다)
+ *  - 여러 투표: 맨 위 [투표 고르기]로 바꾼다. 투표마다 설정·투표 대상·후보·표가 따로(polls/{pid}),
+ *    학급 인원·교직원 직책·교직원 코드는 학교 공통(모든 투표가 같이 씀)
+ *  - 처음 들어오면 기본 학급(1-1 … 6-2, 25명)·교직원 직책과 첫 투표를 만든다
+ *    (예전 '투표 하나' 데이터가 있으면 그대로 첫 투표로 옮긴다 — migrateOld)
  *  - 📊 결과 : 참여 현황, 두 기준 순위(단순 득표 / 설정 점수), 반별 보정 표, 개표방송 공개(result.html), CSV
  *  - 🎬 후보·작품 : 링크 한꺼번에 읽어오기, 하나씩 추가(유튜브·그림·설명), 고치기·빼기
  *  - 📋 기록 : 누가 무엇을 골랐는지(비밀투표면 숨김), 잘못된 표 지우기, 실명 기록 지우기(익명화)
@@ -12,14 +14,29 @@
  */
 'use strict';
 
-var A = { tab: 'result', d: {}, started: false, drafts: [] };
-var KEYS = ['config', 'groups', 'classes', 'staff', 'works', 'votes', 'svotes', 'tallies', 'anon', 'voted', 'svoted', 'tallied', 'public'];
+var A = { tab: 'result', d: {}, started: false, drafts: [], pid: '', plist: {}, cls0: {}, offs: [] };
+var SHARED = ['classes', 'staff'];   // 학교 공통
+var PKEYS = ['config', 'groups', 'cmode', 'works', 'votes', 'svotes', 'tallies', 'anon', 'voted', 'svoted', 'tallied', 'public'];   // 투표마다
 var main = function () { return $('main'); };
 
 fbReady.then(boot, fbFail);
 
 function boot() {
-  FB.get('votes').then(function () { start(); }, function () { login(); });
+  // 새 규칙(여러 투표)이 게시됐는지 먼저 본다: plist 를 못 읽으면 예전 규칙
+  FB.get('plist').then(function () {
+    FB.get('adm').then(function () { start(); }, function () { login(); });
+  }, rulesOld);
+}
+/** 예전 보안 규칙일 때: 로그인 전에 규칙부터 새로 게시하게 안내(규칙 파일은 원래 공개라 로그인 없이 복사해도 됨) */
+function rulesOld() {
+  main().innerHTML = '<section class="card login fadein"><div class="big-ico">🛡️</div><h1>보안 규칙을 새로 게시해 주세요</h1>' +
+    '<p class="muted">앱이 <b>여러 투표</b>를 할 수 있게 바뀌었어요. Firebase 규칙을 새것으로 바꿔야 들어갈 수 있어요.</p>' +
+    '<p class="hint"><b>① [규칙 복사]</b> → <b>② [Firebase 규칙 열기]</b> → 규칙 칸을 모두 지우고 붙여넣기 → <b>[게시]</b> → 이 화면 새로고침.<br>' +
+    '예전 투표(후보·표·설정)는 지워지지 않아요. 새로 들어오면 자동으로 첫 번째 투표로 옮겨져요.</p>' +
+    '<div class="row" style="margin-top:12px"><button class="btn main" id="rCopy">📋 ① 규칙 복사</button>' +
+    '<a class="btn ghost" target="_blank" rel="noopener" href="' + esc(RULES_URL()) + '">🔥 ② Firebase 규칙 열기 ↗</a>' +
+    '<button class="btn ghost" onclick="location.reload()">🔄 새로고침</button></div></section>';
+  $('rCopy').onclick = copyRules;
 }
 
 /* ───────── 로그인 ───────── */
@@ -31,7 +48,7 @@ function login(msg) {
     '<p class="hint">이 Firebase를 처음 쓰면 [처음 비밀번호 정하기]를 눌러요. 잊어버리면 Firebase 콘솔 → Realtime Database → 데이터에서 <code>secret</code>의 <code>pin</code>을 지우고 다시 정해요.</p></section>';
   function go() {
     var p = $('pin').value.trim(); if (p.length < 4) return toast('4자 이상 넣어 주세요.');
-    FB.set('hosts/' + FB.uid, p).then(function () { return FB.get('votes'); })
+    FB.set('hosts/' + FB.uid, p).then(function () { return FB.get('adm'); })
       .then(start, function () { login('비밀번호가 맞지 않아요.'); });
   }
   $('in').onclick = go; $('pin').onkeydown = function (e) { if (e.key === 'Enter') go(); };
@@ -43,41 +60,181 @@ function login(msg) {
   setTimeout(function () { if ($('pin')) $('pin').focus(); }, 50);
 }
 
-/* ───────── 시작: 기본값·예전 데이터 채우기 → 실시간 구독 ───────── */
+/* ───────── 시작: 학교 공통 기본값 → 예전 데이터 옮기기 → 투표 고르기 → 실시간 구독 ───────── */
 function start() {
   if (A.started) return; A.started = true;
-  Promise.all([FB.get('config'), FB.get('classes'), FB.get('staff'), FB.get('groups')]).then(function (v) {
-    var cfg0 = v[0], cls0 = v[1], st0 = v[2], gr0 = v[3], up = {};
-    if (!cfg0) up.config = { title: '우리 학교 투표', open: false, type: 'pick', pick: 2, self: true, tol: DEFAULT_TOL, at: FB.now() };
-    else {
-      // 예전(공익광고) 설정: 종류·개수가 없으면 '작품 2개 고르기 + 몰표 보정'으로 채움(규칙이 pick을 보고 개수를 확인함)
-      if (!cfg0.type) up['config/type'] = 'pick';
-      if (!cfg0.pick) up['config/pick'] = cfg0.type === 'elect' ? 1 : 2;
-      if (cfg0.self === undefined && (!cfg0.type || cfg0.type === 'pick')) up['config/self'] = true;
-    }
-    var groups = gr0;
-    if (!gr0) {
-      groups = {};
-      DEFAULT_GROUPS.forEach(function (g, i) {
-        var cm = {}; (g.cls || []).forEach(function (c) { cm[c] = true; });
-        var rec = { name: g.name, sub: g.sub, ico: g.ico, how: g.how, w: g.w, o: i }; if (g.how !== 'staff') rec.cls = cm;
-        groups['g' + (i + 1)] = rec;
-      });
-      up.groups = groups;
-    }
-    var modeOf = {};
-    Object.keys(groups).forEach(function (g) { Object.keys(groups[g].cls || {}).forEach(function (c) { modeOf[c] = groups[g].how; }); });
-    if (!cls0) { var cs = {}; DEFAULT_CLASSES.forEach(function (c) { cs[c] = classRec(DEFAULT_N, modeOf[c] || 'none'); }); up.classes = cs; }
-    if (!st0) up.staff = staffFromLines(DEFAULT_STAFF, {}).map;
+  Promise.all([FB.get('classes'), FB.get('staff')]).then(function (v) {
+    var up = {};
+    if (!v[0]) { var cs = {}; DEFAULT_CLASSES.forEach(function (c) { cs[c] = classRec(DEFAULT_N); }); up.classes = cs; A.cls0 = cs; } else A.cls0 = v[0];
+    if (!v[1]) up.staff = staffFromLines(DEFAULT_STAFF, {}).map;
     return Object.keys(up).length ? FB.update('', up) : null;
+  }).then(migrateOld).then(function () { return FB.get('plist'); }).then(function (pl) {
+    A.plist = pl || {};
+    if (Object.keys(A.plist).length) return null;
+    return createPoll('우리 학교 투표', null).then(function (pid) { A.plist[pid] = { t: '우리 학교 투표', o: 0 }; });
   }).then(function () {
-    KEYS.forEach(function (k) { FB.on(k, function (v) { A.d[k] = v || {}; onData(k); }); });
+    SHARED.forEach(function (k) { FB.on(k, function (v) { if (k === 'classes') { A.cls0 = v || {}; mergeMode(); } else A.d[k] = v || {}; onData(k); }); });
+    FB.on('plist', function (v) { A.plist = v || {}; drawPollBar(); if (A.pid && !A.plist[A.pid]) selectPoll(firstPid()); });
+    var q = new URLSearchParams(location.search).get('p'), saved = store('av_pid');
     shell();
-  }).catch(function (e) { console.error(e); toast('기본값을 넣지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 6000); shell(); });
+    selectPoll(A.plist[q] ? q : A.plist[saved] ? saved : firstPid());
+  }).catch(function (e) { console.error(e); toast('시작하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 6000); });
 }
-function classRec(n, mode) {
+function pidsSorted() { return Object.keys(A.plist).sort(function (a, b) { return (A.plist[a].o || 0) - (A.plist[b].o || 0) || (a < b ? -1 : 1); }); }
+function firstPid() { return pidsSorted()[0] || ''; }
+
+/** 투표 고르기: 투표마다 다른 데이터의 구독을 끊고 새 투표로 다시 구독(학교 공통은 그대로) */
+function selectPoll(pid) {
+  if (!pid) return;
+  A.offs.forEach(function (off) { try { off(); } catch (e) {} }); A.offs = [];
+  PKEYS.forEach(function (k) { A.d[k] = {}; });
+  A.pid = pid; FB.setPoll(pid); store('av_pid', pid);
+  var u = new URL(location.href); u.searchParams.set('p', pid); history.replaceState(null, '', u.toString());
+  mergeMode(); drawPollBar(); drawHead();
+  if ($('tab')) $('tab').innerHTML = '<p class="muted center">불러오는 중…</p>';
+  // 모든 데이터가 한 번씩 오면 지금 탭을 한 번 다시 그린다(설정 탭처럼 데이터가 와도 안 다시 그리는 탭 때문)
+  var wait = {}; PKEYS.forEach(function (k) { wait[k] = 1; });
+  PKEYS.forEach(function (k) {
+    A.offs.push(FB.on(k, function (v) {
+      if (A.pid !== pid) return;
+      A.d[k] = v || {};
+      if (wait[k]) { delete wait[k]; if (!Object.keys(wait).length) { mergeMode(); syncList(); drawHead(); drawTab(); } if (Object.keys(wait).length) return; }
+      if (k === 'cmode') mergeMode();
+      if (k === 'config') syncList();
+      onData(k === 'cmode' ? 'classes' : k);
+    }));
+  });
+}
+/** 학급(공통: 인원·번호) + 이 투표의 방식(cmode) → 화면이 쓰는 classes[c].mode */
+function mergeMode() {
+  var out = {}, cm = A.d.cmode || {};
+  Object.keys(A.cls0 || {}).forEach(function (c) { out[c] = { n: A.cls0[c].n, nums: A.cls0[c].nums, mode: cm[c] || 'none' }; });
+  A.d.classes = out;
+}
+/** 투표 목록(plist: 학생 첫 화면·결과 페이지가 읽음)의 제목·열림을 이 투표 설정에 맞춘다 */
+function syncList() {
+  var c = A.d.config; if (!c || !c.title || !A.pid) return;
+  var l = A.plist[A.pid] || {}, T = TYPES[c.type] || TYPES.pick, up = {};
+  if (l.t !== c.title) up.t = String(c.title).slice(0, 40);
+  if (!!l.open !== !!c.open) up.open = !!c.open;
+  if (l.ico !== T.ico) up.ico = T.ico;
+  if (l.o === undefined) up.o = 0;
+  if (Object.keys(up).length) FB.update('plist/' + A.pid, up).catch(function (e) { console.warn('[plist]', e); });
+}
+/** 기본 투표 대상(첫 화면 버튼) + 반 방식 */
+function defaultGroups() {
+  var groups = {};
+  DEFAULT_GROUPS.forEach(function (g, i) {
+    var cm = {}; (g.cls || []).forEach(function (c) { if (A.cls0[c]) cm[c] = true; });
+    var rec = { name: g.name, sub: g.sub, ico: g.ico, how: g.how, w: g.w, o: i }; if (g.how !== 'staff' && Object.keys(cm).length) rec.cls = cm;
+    groups['g' + (i + 1)] = rec;
+  });
+  return groups;
+}
+function cmodeOf(groups) {
+  var cm = {};
+  Object.keys(groups || {}).forEach(function (g) { if (groups[g].how !== 'staff') Object.keys(groups[g].cls || {}).forEach(function (c) { if (A.cls0[c]) cm[c] = groups[g].how; }); });
+  return cm;
+}
+/** 새 투표 만들기. from = {config, groups} 를 주면 그 설정·투표 대상을 복사(표·후보는 복사 안 함) */
+function createPoll(title, from) {
+  var pid = 'p' + Date.now().toString(36);
+  var cfg = from && from.config ? JSON.parse(JSON.stringify(from.config)) : { type: 'pick', pick: 2, self: true, tol: DEFAULT_TOL };
+  cfg.title = String(title).slice(0, 40); cfg.open = false; cfg.at = FB.now();
+  if (!cfg.keyAt && A.d.config && A.d.config.keyAt) cfg.keyAt = A.d.config.keyAt;   // 교직원 코드는 학교 공통이라 '정해 둠' 표시를 이어 받음
+  var groups = from && from.groups && Object.keys(from.groups).length ? JSON.parse(JSON.stringify(from.groups)) : defaultGroups();
+  var o = 0; Object.keys(A.plist).forEach(function (k) { o = Math.max(o, (A.plist[k].o || 0) + 1); });
+  var up = {};
+  up['polls/' + pid + '/config'] = cfg;
+  up['polls/' + pid + '/groups'] = groups;
+  var cm = cmodeOf(groups); if (Object.keys(cm).length) up['polls/' + pid + '/cmode'] = cm;
+  up['plist/' + pid] = { t: cfg.title, o: o, open: false, ico: (TYPES[cfg.type] || TYPES.pick).ico, at: FB.now() };
+  return FB.update0('', up).then(function () { return pid; });
+}
+function newPoll() {
+  var t = prompt('새 투표 제목을 넣어 주세요. (예: 2027 전교 어린이회 선거)', '');
+  if (t === null) return; t = t.trim(); if (!t) return toast('제목을 넣어 주세요.');
+  var copy = A.d.config && confirm('지금 투표(' + (A.d.config.title || '') + ')의 종류·점수 방식·투표 대상을 그대로 복사할까요?\n\n[확인] 복사해서 만들기   [취소] 기본값으로 만들기\n(후보·작품과 표는 복사하지 않아요)');
+  createPoll(t, copy ? { config: A.d.config, groups: A.d.groups } : null).then(function (pid) {
+    toast('새 투표를 만들었어요: ' + t, 3500); A.tab = 'set'; selectPoll(pid);
+  }, function (e) { toast('만들지 못했어요: ' + (e.code || e.message)); });
+}
+function deletePoll() {
+  var ids = pidsSorted(), c = C();
+  if (ids.length < 2) return toast('투표가 하나뿐이라 지울 수 없어요. [모든 투표 지우기]로 비워서 다시 쓰세요.', 4500);
+  if (c.open) return toast('투표를 닫은 뒤에 지울 수 있어요.');
+  if (!confirm('"' + c.title + '" 투표를 통째로 지울까요?\n설정·후보·표·공개 결과가 모두 없어지고 되돌릴 수 없어요.')) return;
+  if (prompt('정말 지우려면 "삭제"라고 써 주세요.') !== '삭제') return toast('취소했어요.');
+  var pid = A.pid, up = {}; up['polls/' + pid] = null; up['plist/' + pid] = null;
+  var next = ids.filter(function (x) { return x !== pid; })[0];
+  FB.update0('', up).then(function () { toast('투표를 지웠어요.'); A.tab = 'result'; selectPoll(next); }, function (e) { toast('지우지 못했어요: ' + (e.code || e.message)); });
+}
+/** 맨 위 투표 고르기 줄 */
+function drawPollBar() {
+  var sel = $('pSel'); if (!sel) return;
+  sel.innerHTML = pidsSorted().map(function (k) {
+    var l = A.plist[k]; return '<option value="' + k + '"' + (k === A.pid ? ' selected' : '') + '>' + (l.open ? '🟢 ' : '🔒 ') + esc(l.t || '(제목 없음)') + '</option>';
+  }).join('');
+  var nOpen = Object.keys(A.plist).filter(function (k) { return A.plist[k].open; }).length;
+  $('pInfo').textContent = '투표 ' + Object.keys(A.plist).length + '개 · 열림 ' + nOpen + '개';
+}
+
+/* ───────── 예전(투표 하나) 데이터 → 첫 투표(polls/p1)로 옮기기 ─────────
+   규칙이 표마다 '실제 작품인지·개수가 맞는지'를 보므로 차례로 쓴다:
+   ① 설정·투표 대상·반 방식·후보 → ② 표·일괄 입력·익명 표·공개 결과 → ③ ✓ 표시 → ④ 예전 자리 지우기(다 됐을 때만) */
+function migrateOld() {
+  var OLD = ['config', 'groups', 'works', 'votes', 'voted', 'svotes', 'svoted', 'tallies', 'tallied', 'anon', 'public'];
+  return FB.get0('config').then(function (cfg0) {
+    if (!cfg0) return null;
+    return Promise.all(OLD.map(function (k) { return FB.get0(k).catch(function () { return null; }); })).then(function (v) {
+      var o = {}; OLD.forEach(function (k, i) { o[k] = v[i]; });
+      var pid = 'p1', base = 'polls/' + pid + '/';
+      var cfg = o.config;
+      if (!cfg.type) cfg.type = 'pick';
+      if (!cfg.pick) cfg.pick = cfg.type === 'elect' ? 1 : 2;
+      if (cfg.self === undefined && cfg.type === 'pick') cfg.self = true;
+      if (!cfg.title) cfg.title = '우리 학교 투표';
+      var groups = o.groups || defaultGroups();
+      // 예전에는 반 방식이 classes/{c}/mode 에 있었다 → 이 투표의 cmode 로
+      var cm = {}; Object.keys(A.cls0).forEach(function (c) { if (A.cls0[c].mode && A.cls0[c].mode !== 'none') cm[c] = A.cls0[c].mode; });
+      if (!Object.keys(cm).length) cm = cmodeOf(groups);
+      var u1 = {};
+      u1[base + 'config'] = cfg; u1[base + 'groups'] = groups;
+      if (Object.keys(cm).length) u1[base + 'cmode'] = cm;
+      if (o.works) u1[base + 'works'] = o.works;
+      u1['plist/' + pid] = { t: String(cfg.title).slice(0, 40), o: 0, open: !!cfg.open, ico: (TYPES[cfg.type] || TYPES.pick).ico, at: FB.now() };
+      if (o.public && o.public.result) u1['plist/' + pid].pub = o.public.result.at || FB.now();
+      // 예전 표가 a/b 모양이면 p1/p2 로
+      var fixP = function (r) { var x = { at: r.at || 0 }; if (r.k) x.k = r.k; picksOf(r).forEach(function (id, i) { x['p' + (i + 1)] = id; }); return x; };
+      var u2 = {}, n2 = 0;
+      Object.keys(o.votes || {}).forEach(function (c) { Object.keys(o.votes[c] || {}).forEach(function (n) { u2[base + 'votes/' + c + '/' + n] = fixP(o.votes[c][n]); n2++; }); });
+      Object.keys(o.svotes || {}).forEach(function (sid) { u2[base + 'svotes/' + sid] = fixP(o.svotes[sid]); n2++; });
+      Object.keys(o.tallies || {}).forEach(function (c) { u2[base + 'tallies/' + c] = o.tallies[c]; n2++; });
+      if (o.anon) u2[base + 'anon'] = o.anon;
+      if (o.public) u2[base + 'public'] = o.public;
+      var u3 = {};
+      if (o.voted) u3[base + 'voted'] = o.voted;
+      if (o.svoted) u3[base + 'svoted'] = o.svoted;
+      if (o.tallied) u3[base + 'tallied'] = o.tallied;
+      var u4 = {}; OLD.forEach(function (k) { u4[k] = null; });
+      Object.keys(A.cls0).forEach(function (c) { if (A.cls0[c].mode !== undefined) u4['classes/' + c + '/mode'] = null; });
+      toast('예전 투표를 첫 번째 투표로 옮기는 중이에요…', 3000);
+      return FB.update0('', u1)
+        .then(function () { return Object.keys(u2).length ? FB.update0('', u2) : null; })
+        .then(function () { return Object.keys(u3).length ? FB.update0('', u3) : null; })
+        .then(function () { return FB.update0('', u4); })
+        .then(function () { toast('예전 투표(' + cfg.title + ')를 첫 번째 투표로 옮겼어요. 표 ' + n2 + '개 그대로예요.', 5000); },
+          function (e) {
+            // 옮기다 막히면 예전 자리는 지우지 않는다(데이터 보존). 다시 들어오면 또 시도함
+            console.error('[migrate]', e);
+            toast('⚠️ 예전 투표를 옮기다 멈췄어요(' + (e.code || e.message) + '). 예전 데이터는 그대로 있어요. 새로고침해서 다시 시도해 보고, 계속 안 되면 알려 주세요.', 9000);
+          });
+    });
+  }, function () { return null; });
+}
+function classRec(n) {
   var nums = {}; for (var i = 1; i <= n; i++) nums[pad2(i)] = true;
-  return { n: n, mode: mode, nums: nums };
+  return { n: n, nums: nums };
 }
 /** 교직원 직책 줄 목록 → {sid: {r, o, cls?}}. 같은 직책 이름은 원래 번호(sid)를 그대로 쓴다(투표 기록이 이어지게) */
 function staffFromLines(lines, old) {
@@ -95,14 +252,18 @@ function staffFromLines(lines, old) {
 
 function C() { return cfgOf(A.d.config); }
 function shell() {
-  main().innerHTML = '<header class="ahead"><div><b><span id="hIco"></span> <span id="hTitle"></span></b><small id="hType">관리자</small></div>' +
+  main().innerHTML = '<div class="pollbar"><label>🗂️ 투표 고르기 <select id="pSel"></select></label><small class="muted" id="pInfo"></small>' +
+    '<span style="flex:1"></span><button class="btn main sm" id="pNew">＋ 새 투표 만들기</button></div>' +
+    '<header class="ahead"><div><b><span id="hIco"></span> <span id="hTitle"></span></b><small id="hType">관리자</small></div>' +
     '<button class="open-tg" id="openTg"></button></header>' +
     '<nav class="tabs">' + [['result', '📊 결과'], ['works', '🎬 후보·작품'], ['log', '📋 투표 기록'], ['set', '⚙️ 설정'], ['addr', '🔗 주소']].map(function (t) {
       return '<button data-t="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</nav><section id="tab" class="tab"></section>';
   main().querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () { A.tab = b.dataset.t; drawTab(); }; });
   $('openTg').onclick = toggleOpen;
-  drawHead(); drawTab();
+  $('pSel').onchange = function () { selectPoll($('pSel').value); };
+  $('pNew').onclick = newPoll;
+  drawPollBar();
 }
 function drawHead() {
   if (!$('hTitle')) return;
@@ -126,7 +287,7 @@ function toggleOpen() {
 }
 function hasHow() { var hs = [].slice.call(arguments), g = A.d.groups || {}; return Object.keys(g).some(function (k) { return hs.indexOf(g[k].how) >= 0; }); }
 function onData(k) {
-  if (!$('tab')) return;
+  if (!$('tab') || !A.pid || !A.d.config) return;
   if (k === 'config') drawHead();
   // 입력 중인 화면(작품 폼·설정)은 통째로 다시 그리지 않는다
   if (A.tab === 'result' || A.tab === 'log') drawTab();
@@ -238,13 +399,13 @@ function tabResult() {
         '<label class="ck"><input type="checkbox" id="pCls"' + (c.type === 'pick' || c.type === 'rank' ? ' checked' : '') + '> 반 이름 보이기</label></div>' +
       '<p class="hint">결과 화면에서도 연출과 개표 시간을 바꿀 수 있어요.</p>' +
       '<div class="row" style="margin-top:12px"><button class="btn yellow" id="pGo">📢 결과 공개하기</button>' +
-      (pub ? '<button class="btn danger" id="pOff">공개 내리기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html')) + '">결과 페이지 열기 ↗</a>' : '') +
+      (pub ? '<button class="btn danger" id="pOff">공개 내리기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { p: A.pid })) + '">결과 페이지 열기 ↗</a>' : '') +
       '<button class="btn ghost" id="csv">📥 CSV 내려받기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { demo: '1' })) + '">🧪 샘플로 개표방송 미리보기 ↗</a></div>' +
       (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '설정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' : '') + '</div>';
   if (pub) { $('pTheme').value = ({ '3d': 'run3d', swim: 'swim3d', car: 'car3d' })[pub.theme] || pub.theme || 'run3d'; $('pDur').value = String(pub.dur || 60); }
 
   $('pGo').onclick = function () { publish(R); };
-  if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.remove('public/result').then(function () { toast('공개를 내렸어요.'); }); };
+  if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.remove('public/result').then(function () { FB.remove('plist/' + A.pid + '/pub').catch(function () {}); toast('공개를 내렸어요.'); }); };
   $('csv').onclick = function () { downloadCSV(R); };
 }
 /** 결과 공개: 결과 페이지는 투표 원본을 읽지 못하므로, 필요한 것(작품·시간순 사건·마지막 순위)만 사진처럼 저장 */
@@ -272,7 +433,7 @@ function publish(R) {
     unit: mode === 'raw' || (c.type !== 'rank' && !c.useW && !c.self) ? '표' : '점',
     total: R.totalVotes, t0: t0, at: FB.now()
   };
-  FB.set('public/result', data).then(function () { toast('결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 4500); },
+  FB.set('public/result', data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); toast('결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 4500); },
     function (e) { toast('공개하지 못했어요: ' + (e.code || e.message)); });
 }
 function downloadCSV(R) {
@@ -582,7 +743,7 @@ function tabSet() {
   var sLines = Object.keys(st).sort(function (a, b) { return (st[a].o || 0) - (st[b].o || 0); }).map(function (id) { return st[id].r; }).join('\n');
   var locked = !!anyVotes();
   $('tab').innerHTML =
-    '<div class="card"><h2>🗳️ 투표 종류</h2>' + (locked ? '<p class="hint err">이미 표가 있어서 종류·개수는 바꿀 수 없어요(⚠️ 전체 초기화 뒤에 바꿀 수 있어요).</p>' : '') +
+    '<div class="card"><h2>🗳️ 투표 종류</h2>' + (locked ? '<p class="hint err">이미 표가 있어서 종류·개수는 바꿀 수 없어요(⚠️ 이 투표 초기화 뒤에 바꿀 수 있어요).</p>' : '') +
       '<label class="lab">설문 제목<input id="sTitle" maxlength="40" value="' + esc(c.title) + '"></label>' +
       '<div class="types">' + Object.keys(TYPES).map(function (t) {
         return '<label class="type' + (c.type === t ? ' on' : '') + '"><input type="radio" name="sType" value="' + t + '"' + (c.type === t ? ' checked' : '') + (locked ? ' disabled' : '') + '><span>' + TYPES[t].ico + '</span><b>' + TYPES[t].name + '</b><small>' + TYPES[t].desc + '</small></label>';
@@ -602,15 +763,15 @@ function tabSet() {
     '<div class="card"><h2>👥 투표 대상 <small class="muted">(첫 화면 버튼)</small></h2><p class="hint">버튼 순서·이름·설명·아이콘·방식을 정해요. 반은 한 대상에만 넣을 수 있어요. 어디에도 없는 반은 투표하지 않아요.</p>' +
       '<div id="gRows" class="grows"></div>' +
       '<div class="row" style="margin-top:10px"><button class="btn ghost" id="gAdd">＋ 투표 대상 추가</button><span style="flex:1"></span><button class="btn main" id="gSave">투표 대상 저장</button></div></div>' +
-    '<div class="card"><h2>🔑 교직원 코드</h2><p class="hint">교직원 투표와 담임 일괄 입력에 필요해요. 학생에게는 알려 주지 마세요. ' +
+    '<div class="card"><h2>🔑 교직원 코드 <small class="muted">· 🏫 학교 공통</small></h2><p class="hint">교직원 투표와 담임 일괄 입력에 필요해요. 학생에게는 알려 주지 마세요. ' +
       (c.keyAt ? '<b>정해 둠</b> (' + new Date(c.keyAt).toLocaleString('ko-KR') + ') — 새로 정하면 바뀌어요.' : '<b class="err">아직 안 정했어요.</b>') + '</p>' +
       '<div class="row"><input id="sKey" type="text" maxlength="20" placeholder="4~20자" style="max-width:260px" autocomplete="off"><button class="btn navy" id="sKeyGo">코드 정하기</button></div></div>' +
-    '<div class="card"><h2>🏫 학급</h2><p class="hint">학생 수(1~40명)를 정해요. 방식은 위 [투표 대상]에서 정해져요.</p>' +
+    '<div class="card"><h2>🏫 학급 <small class="muted">· 🏫 학교 공통(모든 투표가 같이 써요)</small></h2><p class="hint">학생 수(1~40명)를 정해요. 방식(개별·일괄)은 투표마다 위 [투표 대상]에서 정해져요.</p>' +
       '<table class="tb ctb"><thead><tr><th>반</th><th>투표 대상</th><th>학생 수</th><th>참여</th><th></th></tr></thead><tbody id="cRows">' +
       ck.map(function (k) { return classRow(k, cls[k]); }).join('') + '</tbody></table>' +
       '<div class="row" style="margin-top:10px"><input id="nCls" placeholder="새 반 (예: 4-3)" style="max-width:160px"><button class="btn ghost" id="addCls">＋ 반 추가</button>' +
       '<span style="flex:1"></span><button class="btn main" id="cSave">학급 저장</button></div></div>' +
-    '<div class="card"><h2>🧑‍🏫 교직원 직책</h2><p class="hint">한 줄에 한 명. <code>5-1 담임</code>처럼 반이 들어가면 몰표 보정 때 그 반 표로 함께 세요. 같은 직책이 두 명이면 <code>교과전담 1</code>, <code>교과전담 2</code>처럼 나눠 주세요.</p>' +
+    '<div class="card"><h2>🧑‍🏫 교직원 직책 <small class="muted">· 🏫 학교 공통</small></h2><p class="hint">한 줄에 한 명. <code>5-1 담임</code>처럼 반이 들어가면 몰표 보정 때 그 반 표로 함께 세요. 같은 직책이 두 명이면 <code>교과전담 1</code>, <code>교과전담 2</code>처럼 나눠 주세요.</p>' +
       '<textarea id="sLines" rows="8">' + esc(sLines) + '</textarea>' +
       '<div class="row" style="margin-top:8px"><button class="btn main" id="stSave">직책 저장</button></div></div>' +
     '<div class="card" id="rulesCard"><h2>🛡️ 보안 규칙 <span class="pill" id="rvPill">확인 중…</span></h2>' +
@@ -619,8 +780,10 @@ function tabSet() {
       '<div class="row"><button class="btn main" id="rCopy">📋 ① 규칙 복사</button>' +
       '<a class="btn ghost" id="rOpen" target="_blank" rel="noopener" href="' + esc(RULES_URL()) + '">🔥 ② Firebase 규칙 열기 ↗</a>' +
       '<button class="btn ghost" id="rCheck">🔄 다시 확인</button></div></div>' +
-    '<div class="card danger-zone"><h2>⚠️ 전체 초기화</h2><p class="hint">모든 투표·일괄 입력·공개 결과를 지워요(후보·작품·학급·설정은 남아요). 시험 투표를 해 본 뒤, 또는 새 투표를 시작하기 전에 쓰세요.</p>' +
-      '<div class="row"><button class="btn danger" id="wipe">모든 투표 지우기</button><button class="btn danger" id="wipeAll">투표 + 후보·작품까지 지우기</button></div></div>';
+    '<div class="card danger-zone"><h2>⚠️ 이 투표 초기화</h2><p class="hint">지금 고른 투표의 표·일괄 입력·공개 결과를 지워요(후보·작품·설정은 남아요. 다른 투표는 그대로). 시험 투표를 해 본 뒤, 또는 새 투표를 시작하기 전에 쓰세요.</p>' +
+      '<div class="row"><button class="btn danger" id="wipe">이 투표의 표 모두 지우기</button><button class="btn danger" id="wipeAll">투표 + 후보·작품까지 지우기</button></div>' +
+      '<p class="hint" style="margin-top:14px">이 투표를 목록에서 아예 없애려면(설정·후보·표·결과 모두): </p>' +
+      '<div class="row"><button class="btn danger" id="pDel">🗑️ 이 투표 통째로 지우기</button></div></div>';
 
   // 종류에 따라 보이는 칸
   function sync() {
@@ -666,6 +829,7 @@ function tabSet() {
   checkRules();
   $('wipe').onclick = function () { wipe(false); };
   $('wipeAll').onclick = function () { wipe(true); };
+  $('pDel').onclick = deletePoll;
 }
 function saveConfig() {
   var c = C(), t = (main().querySelector('[name=sType]:checked') || {}).value || c.type;
@@ -754,7 +918,8 @@ function saveGroups() {
     out[id] = rec;
   });
   var up = { groups: out };
-  Object.keys(modes).forEach(function (c) { if (cls[c].mode !== modes[c]) up['classes/' + c + '/mode'] = modes[c]; });
+  // 반 방식은 이 투표에만(cmode) — 다른 투표의 같은 반은 그대로
+  Object.keys(modes).forEach(function (c) { if (cls[c].mode !== modes[c]) up['cmode/' + c] = modes[c] === 'none' ? null : modes[c]; });
   FB.update('', up).then(function () { toast('투표 대상을 저장했어요.'); tabSet(); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 5000); });
 }
 function groupOf(c) {
@@ -776,22 +941,23 @@ function saveClasses() {
   var out = {}, problems = [];
   var voted = A.d.voted || {}, votes = A.d.votes || {}, tallied = A.d.tallied || {}, works = A.d.works || {};
   $('cRows').querySelectorAll('tr').forEach(function (tr) {
-    var k = tr.dataset.c, n = Math.floor(Number(tr.querySelector('.cN').value)), mode = tr.dataset.mode || 'none';
+    var k = tr.dataset.c, n = Math.floor(Number(tr.querySelector('.cN').value));
     if (!(n >= 1 && n <= MAX_N)) { problems.push(clsName(k) + ' 학생 수(1~' + MAX_N + ')'); return; }
     var vk = Object.keys(voted[k] || votes[k] || {});
     var over = vk.filter(function (x) { return Number(x) > n; });
     if (over.length) problems.push(clsName(k) + ': ' + over.map(Number).join(', ') + '번이 이미 투표했어요(학생 수를 줄일 수 없음)');
-    out[k] = classRec(n, mode);
+    out[k] = classRec(n);
   });
   Object.keys(A.d.classes || {}).forEach(function (k) {
     if (out[k]) return;
-    if (Object.keys(voted[k] || {}).length || tallied[k]) problems.push(clsName(k) + ': 투표가 있어 뺄 수 없어요');
+    if (Object.keys(voted[k] || {}).length || tallied[k]) problems.push(clsName(k) + ': 이 투표에 표가 있어 뺄 수 없어요');
     if (Object.keys(works).some(function (id) { return works[id].cls === k; })) problems.push(clsName(k) + ': 이 반 후보·작품이 있어 뺄 수 없어요');
   });
   if (problems.length) return toast(problems.join('\n'), 6000);
   // 뺀 반은 투표 대상에서도 빼 준다
   var up = { classes: out }, g = A.d.groups || {};
   Object.keys(g).forEach(function (gid) { Object.keys(g[gid].cls || {}).forEach(function (c) { if (!out[c]) up['groups/' + gid + '/cls/' + c] = null; }); });
+  Object.keys(A.d.cmode || {}).forEach(function (c) { if (!out[c]) up['cmode/' + c] = null; });
   FB.update('', up).then(function () { toast('학급을 저장했어요.'); tabSet(); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
 }
 function saveStaff() {
@@ -806,7 +972,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261213';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261213m';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';
@@ -846,12 +1012,14 @@ function wipe(all) {
 
 /* ───────── 🔗 주소 ───────── */
 function tabAddr() {
-  var vote = pageURL('index.html'), res = pageURL('result.html'), setup = pageURL('setup.html');
+  var all = pageURL('index.html'), vote = pageURL('index.html', { p: A.pid }), res = pageURL('result.html', { p: A.pid }), setup = pageURL('setup.html');
   $('tab').innerHTML =
-    '<div class="card"><h2>투표 주소 (학생·교직원)</h2><div class="addr"><div id="qr" class="qr"></div><div class="addr-t">' +
+    '<div class="card"><h2>이 투표 주소 <small class="muted">(' + esc(C().title) + ')</small></h2><div class="addr"><div id="qr" class="qr"></div><div class="addr-t">' +
       '<code id="uVote">' + esc(vote) + '</code><div class="row"><button class="btn main" data-cp="uVote">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(vote) + '">열기 ↗</a></div>' +
-      '<p class="hint">반 아이패드에서 이 주소를 열고 <b>홈 화면에 추가</b>해 두면 편해요. 한 번 반을 고르면 그 아이패드는 [○반 투표 이어서 하기]로 바로 시작해요.</p></div></div></div>' +
-    '<div class="card"><h2>결과 페이지 (개표방송)</h2><code id="uRes">' + esc(res) + '</code><div class="row"><button class="btn ghost" data-cp="uRes">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(res) + '">열기 ↗</a></div>' +
+      '<p class="hint">이 QR·주소는 <b>이 투표로 바로</b> 들어가요. 투표마다 주소가 달라요.</p></div></div></div>' +
+    '<div class="card"><h2>모든 투표 주소 (목록)</h2><code id="uAll">' + esc(all) + '</code><div class="row"><button class="btn ghost" data-cp="uAll">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(all) + '">열기 ↗</a></div>' +
+      '<p class="hint">지금 <b>열린 투표</b>가 카드로 나와서 골라 들어가요(열린 투표가 하나면 바로 들어가요). 반 아이패드에서 이 주소를 <b>홈 화면에 추가</b>해 두면 투표가 바뀌어도 계속 쓸 수 있어요.</p></div>' +
+    '<div class="card"><h2>이 투표 결과 페이지 (개표방송)</h2><code id="uRes">' + esc(res) + '</code><div class="row"><button class="btn ghost" data-cp="uRes">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(res) + '">열기 ↗</a></div>' +
       '<p class="hint">📊 결과 탭에서 [결과 공개하기]를 눌러야 보여요. 교실 TV로 함께 보기 좋아요.</p></div>' +
     '<div class="card"><h2>다른 선생님·다른 학교</h2><code id="uSet">' + esc(setup) + '</code><div class="row"><button class="btn ghost" data-cp="uSet">주소 복사</button></div>' +
       '<p class="hint">앱 소개와 Firebase 연결 방법이 있어요.</p></div>';

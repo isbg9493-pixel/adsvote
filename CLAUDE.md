@@ -1,19 +1,19 @@
 # CLAUDE.md — 만능 학교 투표 (Firebase + GitHub Pages, 저장소 adsvote)
 
-선거·작품 투표·순위 매기기·찬반 설문을 하나로 하는 학교 투표 웹앱. 결과는 개표방송(막대·달리기·수영·자동차)으로 발표.
+선거·작품 투표·순위 매기기·찬반 설문을 하나로 하는 학교 투표 웹앱. **여러 투표를 동시에** 열 수 있다(투표마다 설정·투표 대상·후보·표가 따로, 학급 인원·직책·교직원 코드는 학교 공통). 결과는 개표방송(막대·달리기·수영·자동차)으로 발표.
 처음엔 2026-12 한려초 정보통신윤리교육주간 **공익광고 투표**(작품 2편 고르기 + 자기 반 몰표 보정)로 만들었고, 그 설정은 기본값으로 그대로 돌아간다.
 
 ## 1. 한눈에 보기
 
 | 파일 | 하는 일 |
 |---|---|
-| `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). 첫 화면 버튼 = 투표 대상(groups) 순서. how=tally: 교직원 코드 → 반 → 하나씩 손 든 수 / how=ind: 반 → 번호 → 고르기 / how=staff: 코드 → 직책 → 고르기. 종류별 화면: pick(카드 N개, 섞음) · elect(기호 번호, 1명) · rank(고른 순서 = 1위…, 섞음) · survey(질문 + 큰 보기 버튼) |
-| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·🛡️ 보안 규칙(복사·콘솔 링크·최신 확인)·초기화) / 🔗 주소 |
-| `result.html` + `js/result.js` + `css/result.css` | 개표방송(교실 TV). `public/result`만 읽음. 연출(3D 🏃 달리기(기본) · 🏊 수영 · 🏎️ 자동차 + 2D 📺 방송 막대 · 🏃 달리기 — 예전 이름 '3d'·'swim'·'car' 는 `normTheme` 이 3D 로 바꿈, 3D 를 못 켜면 같은 종목 2D)·시간 고르기 → 3·2·1 → 시간순으로 표 더하기 → 1위 + 꽃가루 + 순위표(3D 는 시상대). **🧪 샘플 미리보기**: `?demo=1`(선거)·`?demo=pick`·`?demo=survey` 또는 처음 화면 버튼 — `makeDemo` 가 표·선두 교체·저학년 투표함이 섞인 가짜 결과를 만든다(Firebase 안 씀, 샘플 중엔 공개 결과가 와도 화면 유지) |
+| `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). `?p=투표ID` 면 그 투표로 바로, 없으면 plist 의 **열린 투표 카드**(하나뿐이면 바로 들어감, 처음 화면에 '다른 투표 하기'). 첫 화면 버튼 = 투표 대상(groups) 순서. how=tally: 교직원 코드 → 반 → 하나씩 손 든 수 / how=ind: 반 → 번호 → 고르기 / how=staff: 코드 → 직책 → 고르기. 종류별 화면: pick(카드 N개, 섞음) · elect(기호 번호, 1명) · rank(고른 순서 = 1위…, 섞음) · survey(질문 + 큰 보기 버튼) |
+| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 맨 위 **🗂️ 투표 고르기**(select) + [＋ 새 투표 만들기](지금 투표의 종류·점수·투표 대상 복사 또는 기본값, 후보·표는 복사 안 함). `selectPoll` 이 투표마다 데이터(PKEYS)만 다시 구독. 처음 들어올 때 예전 '투표 하나' 데이터를 `migrateOld` 로 polls/p1 에 옮김. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·🛡️ 보안 규칙(복사·콘솔 링크·최신 확인)·초기화) / 🔗 주소 |
+| `result.html` + `js/result.js` + `css/result.css` | 개표방송(교실 TV). `?p=` 투표의 `public/result`만 읽음(없으면 가장 최근 공개, 다른 공개 결과는 처음 화면 버튼). 연출(3D 🏃 달리기(기본) · 🏊 수영 · 🏎️ 자동차 + 2D 📺 방송 막대 · 🏃 달리기 — 예전 이름 '3d'·'swim'·'car' 는 `normTheme` 이 3D 로 바꿈, 3D 를 못 켜면 같은 종목 2D)·시간 고르기 → 3·2·1 → 시간순으로 표 더하기 → 1위 + 꽃가루 + 순위표(3D 는 시상대). **🧪 샘플 미리보기**: `?demo=1`(선거)·`?demo=pick`·`?demo=survey` 또는 처음 화면 버튼 — `makeDemo` 가 표·선두 교체·저학년 투표함이 섞인 가짜 결과를 만든다(Firebase 안 씀, 샘플 중엔 공개 결과가 와도 화면 유지) |
 | `js/stage3d.js` | 🏟️ 3D 운동장(모듈, three.js 0.170 CDN) — **와글와글 팀게임(teamgamewagle) `js/stage3d.js`에서 가져와 줄인 것**(밤 운동장·꼬마 캐릭터·툰 재질·이름표 겹침 풀기). `Stage3D.ready(labels, nums, kind)`(kind = run·swim·car) → `race(values, max, tags, lead, live, plates)` → `podium(top, rest)`, `show(on)`, `setTop(px)`. 경기장(`buildTrack`)은 종목마다: 흙빛 트랙 / 수영장(물이 몸을 덮음·레인 로프·출발대·도착 벽, 자유형 `swim`·물에 서기 `tread`) / 아스팔트·연석(차에 태움 `gear`, `drive`). 셋 다 **출발·도착 아치** + 땅에 '출발'. 시상대 때는 경기장을 숨김(잔디 위). 후보 11개~·WebGL 없음·짧은 변 420px 미만·`?3d=0` 이면 `Stage3D.on=false` → 2D 달리기 |
 | `setup.html` + `js/setup.js` + `css/setup.css` | 다른 선생님 공유용: `#guide` 앱 소개 / `#connect` Firebase 연결 |
 | `js/common.js` | 공통: fbReady·toast·store·esc·openModal, **TYPES·cfgOf**(설정 읽기, 빈 값 기본값), 기본 학급·투표 대상·직책, `picksOf`(p1…p5, 예전 a/b), `optLabel`, `parseYT`, **`calcScores`** |
-| `js/fb.js` | Firebase 연결(모듈). 다른 파일은 SDK 대신 `window.FB`만 쓴다. 저장 키 `av_fb` |
+| `js/fb.js` | Firebase 연결(모듈). 다른 파일은 SDK 대신 `window.FB`만 쓴다. 저장 키 `av_fb`. **경로 바꾸기**: `FB.setPoll(pid)` 뒤 `POLL_KEYS`(config·groups·cmode·works·votes·voted·svotes·svoted·tallies·tallied·anon·public)로 시작하는 경로는 자동으로 `polls/{pid}/…` (update('',{…})는 키마다). 화면 코드는 예전처럼 'config' 라고 쓴다. 안 바꾸는 `get0`·`update0` 도 있음 |
 | `js/config.js` | `DEFAULT_FB` 연결 코드 (adsvote 프로젝트, 비밀 아님) |
 | `database.rules.json` | 보안 규칙 — setup.html·⚙️ 설정 [규칙 복사]가 이 파일을 그대로 복사해 준다. **바꾸면 Firebase 콘솔에 다시 게시해야 함**. 맨 끝 `_rv/{버전}` 은 읽기 확인용: admin.js `RULES_VER` 과 같은 글자일 때만 읽힘 → 설정 화면 ✅/⚠️. **규칙을 바꾸면 둘 다 올린다** |
 | `tools/test-score.cjs` | 점수 계산 시험: `node tools/test-score.cjs` |
@@ -29,6 +29,7 @@
       → ⚙️ 종류·점수 방식·투표 대상·코드 → 🎬 후보·작품 → 시험 투표 → ⚠️ 초기화 → [투표 열기]
 투표: 대상 버튼 → (반·번호 / 코드·직책 / 코드·반) → 고르기(정확히 pick개) → 확인 → 완료
 관리자: [투표 닫기] → (비밀투표면 📋 실명 기록 지우기) → 📊 기준·연출·시간 골라 [결과 공개] → result.html [개표 시작]
+여러 투표: 관리자 🗂️ 로 투표를 바꿔 가며 각각 열고 닫는다. 학생은 열린 투표 카드 또는 투표별 QR(?p=).
 config.open=false면 투표·일괄 입력이 규칙에서 막힌다. 표가 하나라도 있으면 종류·개수·표 있는 반의 방식은 못 바꾼다.
 ```
 
@@ -44,14 +45,20 @@ config.open=false면 투표·일괄 입력이 규칙에서 막힌다. 표가 하
 
 ## 4. Firebase 데이터 구조
 
+학교 공통은 최상위, 투표마다 다른 것은 `polls/{pid}/` 아래(아래 표의 config~public). 규칙도 `polls/$p` 아래에서 `root.child('polls/' + $p + '/config/…')` 처럼 자기 투표를 본다.
+
 ```
+plist/{pid}                {t:제목, o:순서, open, ico, pub?(공개 시각), at}  누구나 읽기 — 학생 첫 화면·결과 페이지의 투표 목록. admin `syncList` 가 config 에 맞춰 씀
+adm                        데이터 없음. 관리자만 읽기 → 로그인 확인용
+polls/{pid}/cmode/{g-c}    ind|tally — 이 투표에서 그 반의 방식(예전 classes/{c}/mode 자리). 화면은 mergeMode 로 classes[c].mode 에 합쳐 씀
+(예전 최상위 config·votes… 자리는 관리자만 읽기·쓰기 — 옮기기용으로만 남김)
 secret/pin                 관리자 비밀번호 (아무도 못 읽음)
 secret/staff               교직원 코드 (아무도 못 읽음). 교직원 투표·일괄 입력 기록의 k와 규칙이 비교
 hosts/{uid}                이 기기가 넣은 비밀번호 → 규칙이 secret/pin과 비교해 관리자로 인정
 config                     {title, open, type:pick|elect|rank|survey, pick:1~5(규칙이 표 개수 확인에 씀, elect는 1), rankPts:"3,2,1",
                             self, tol, useW, secret, question, prize, at, keyAt}  누구나 읽기
 groups/{gID}               {name, sub, ico, how:ind|tally|staff, w(0~10), o(순서), cls:{'5-1':true}}  = 첫 화면 버튼. 반은 한 그룹에만, staff 그룹은 하나만
-classes/{g-c}              {n, mode:ind|tally|none, nums:{01:true…}}  mode는 그룹 저장 때 맞춰 씀(규칙이 mode로 투표 방식 확인)
+classes/{g-c}              {n, nums:{01:true…}}  학교 공통. (mode 는 이제 polls/{pid}/cmode)
 staff/{sNN}                {r:직책, o, cls?}
 works/{wID}                {no, title, cls?, team?, desc?, yt? | img?(https), at}  누구나 읽기(화면엔 번호·제목·설명만)
 votes/{g-c}/{번호2자리}     {p1…pK, at}  관리자만 읽기. 열림·처음·ind 반·nums 번호일 때 한 번. K = config/pick, 서로 다름, 실제 작품

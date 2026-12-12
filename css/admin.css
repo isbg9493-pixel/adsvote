@@ -5,6 +5,9 @@
 .login input{margin-top:14px}
 .login .row{justify-content:center}
 .big-ico{font-size:64px}
+.pollbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:2px solid var(--soft);border-radius:16px;padding:10px 14px;margin-bottom:10px}
+.pollbar label{font-weight:800;display:flex;align-items:center;gap:8px;white-space:nowrap}
+.pollbar select{font-size:17px;font-weight:700;padding:8px 10px;border-radius:12px;min-width:240px;max-width:60vw}
 .ahead{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--navy);color:#fff;border-radius:20px;padding:14px 18px}
 .ahead b{font-size:20px;display:block}
 .ahead small{opacity:.75}

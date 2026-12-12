@@ -15,7 +15,8 @@
 'use strict';
 
 var FX = { raf: 0 };   // 꽃가루 (맨 위에 둬야 샘플 주소로 바로 열 때도 쓸 수 있음)
-var RS = { real: null, res: null, demo: '', theme: '', dur: 0, raf: 0, playing: false, use3d: false };
+var RS = { real: null, res: null, demo: '', theme: '', dur: 0, raf: 0, playing: false, use3d: false,
+  pid: '', plist: null, off: null };   // 여러 투표: 지금 보는 투표·투표 목록·구독 끊기
 var main = function () { return $('main'); };
 var COLORS = ['#ff5d5d', '#3b82f6', '#ffc93c', '#22c48a', '#a855f7', '#ff8a3d', '#06b6d4', '#ec4899', '#84cc16', '#94a3b8', '#f43f5e', '#6366f1'];
 /* 연출: 3D 셋(운동장 위 달리기·수영장·자동차 경주) + 2D 둘. swim·car(2D)는 3D 를 못 켤 때 대신 쓰는 것이라 버튼에는 안 보인다 */
@@ -33,13 +34,16 @@ function normTheme(t) { return t === '3d' ? 'run3d' : t === 'swim' ? 'swim3d' : 
 var MAX_LANES = 10;
 function S3() { return window.Stage3D && window.Stage3D.on ? window.Stage3D : null; }
 
-/* 공개 결과 구독 + 샘플 주소 */
+/* 공개 결과 구독 + 샘플 주소
+   여러 투표: 주소 ?p=투표 → 그 투표 결과. 없으면 가장 최근에 공개한 투표 결과(다른 결과는 처음 화면 버튼으로) */
 fbReady.then(function () {
-  FB.on('public/result', function (v) {
-    RS.real = v || null;
-    if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
-    stop(); setRes(RS.real); idle();
-  }, function () { if (!RS.demo) idle(); });
+  var q = new URLSearchParams(location.search).get('p') || '';
+  FB.on('plist', function (v) {
+    RS.plist = v || {};
+    var want = RS.plist[q] ? q : (RS.pid && RS.plist[RS.pid] ? RS.pid : latestPub());
+    if (want !== RS.pid) watch(want);
+    else if (!RS.playing && !RS.demo) idle();   // 다른 결과 버튼 갱신
+  }, function () { watch(''); });              // 예전 규칙(투표 하나)이면 예전 자리를 본다
 }, function (e) {
   // Firebase 연결이 안 돼도 샘플 미리보기는 되게
   if (/[?&]demo=/.test(location.search)) return;
@@ -47,6 +51,31 @@ fbReady.then(function () {
 });
 window.addEventListener('stage3d', function () { if (!RS.playing && $('thPick')) idle(); });   // 3D 가 늦게 준비되면 연출 목록을 다시 그림
 
+function latestPub() {
+  var ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub; });
+  ids.sort(function (a, b) { return RS.plist[b].pub - RS.plist[a].pub; });
+  return ids[0] || Object.keys(RS.plist || {})[0] || '';
+}
+/** 투표 하나의 공개 결과를 구독(바꾸면 예전 구독은 끊음) */
+function watch(pid) {
+  if (RS.off) { try { RS.off(); } catch (e) {} RS.off = null; }
+  RS.pid = pid; FB.setPoll(pid); RS.real = null; if (!RS.demo) { RS.theme = ''; RS.dur = 0; }
+  if (pid) { var u = new URL(location.href); u.searchParams.set('p', pid); history.replaceState(null, '', u.toString()); }
+  RS.off = FB.on('public/result', function (v) {
+    if (RS.pid !== pid) return;
+    RS.real = v || null;
+    if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
+    stop(); setRes(RS.real); idle();
+  }, function () { if (!RS.demo) idle(); });
+}
+/** 공개된 다른 투표 결과로 바꾸는 버튼 */
+function otherBtns() {
+  var ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub && k !== RS.pid; });
+  if (!ids.length || RS.demo) return '';
+  return '<div class="demo-pick">🗂️ 다른 투표 결과 ' + ids.map(function (k) {
+    return '<button class="du" data-pp="' + k + '">' + esc((RS.plist[k].ico || '') + ' ' + RS.plist[k].t) + '</button>';
+  }).join('') + '</div>';
+}
 function setRes(v) {
   RS.res = v;
   if (v) { RS.theme = normTheme(RS.theme || v.theme); RS.dur = RS.dur || v.dur || 60; }
@@ -111,7 +140,7 @@ function idle() {
   var r = RS.res;
   var demoBtns = '<div class="demo-pick">🧪 샘플로 미리보기 ' + Object.keys(DEMOS).map(function (k) {
     return '<button class="du' + (RS.demo === k ? ' on' : '') + '" data-demo="' + k + '">' + DEMOS[k].name + '</button>';
-  }).join('') + (RS.demo && RS.real ? '<button class="du" id="demoOff">↩ 실제 결과로</button>' : '') + '</div>';
+  }).join('') + (RS.demo && RS.real ? '<button class="du" id="demoOff">↩ 실제 결과로</button>' : '') + '</div>' + otherBtns();
   if (!r || !r.opts) {
     main().innerHTML = '<section class="wait fadein"><div class="w-ico">🗳️</div><h1>결과 발표를 기다리고 있어요</h1><p>투표가 끝나면 이 화면에 개표방송이 나와요.</p>' + demoBtns + '</section>';
     bindDemo(); return;
@@ -137,6 +166,7 @@ function idle() {
   bindDemo();
 }
 function bindDemo() {
+  main().querySelectorAll('[data-pp]').forEach(function (b) { b.onclick = function () { stop(); watch(b.dataset.pp); }; });
   main().querySelectorAll('[data-demo]').forEach(function (b) { b.onclick = function () { startDemo(b.dataset.demo); }; });
   if ($('demoOff')) $('demoOff').onclick = endDemo;
 }

@@ -1,5 +1,5 @@
 /**
- * 공익광고 투표 — Firebase 연결 (모듈)
+ * 만능 투표 — Firebase 연결 (모듈)
  *
  * 하는 일
  *   1) 연결 정보(fb 코드)를 찾는다: 주소 ?fb= → 이 기기 저장값 → config.js 기본값
@@ -14,6 +14,14 @@ import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gsta
 import {
   getDatabase, ref, onValue, get, set, update, remove, runTransaction, onDisconnect, serverTimestamp
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
+
+/* 투표마다 따로인 데이터 이름(맨 앞 칸). 이것들은 polls/{pid}/ 아래로 간다 */
+export const POLL_KEYS = ['config', 'groups', 'cmode', 'works', 'votes', 'voted', 'svotes', 'svoted', 'tallies', 'tallied', 'anon', 'public'];
+export function pollPath(pid, p) {
+  const s = String(p || ''), k = s.split('/')[0];
+  return pid && POLL_KEYS.indexOf(k) >= 0 ? 'polls/' + pid + '/' + s : s;
+}
+window.pollPath = pollPath;   // 시험용 가짜 DB도 같은 규칙을 쓰게
 
 /** fb 코드(apiKey.projectId.region) → firebaseConfig */
 export function configFromCode(code) {
@@ -50,10 +58,20 @@ async function boot() {
   });
 
   /* 빈 경로('')는 SDK가 거부한다 → 최상위(root)로 바꿔 준다. 여러 경로를 한 번에 쓸 때 ''를 쓴다 */
-  const R = (p) => (p ? ref(db, p) : ref(db));
+  const R0 = (p) => (p ? ref(db, p) : ref(db));
+  /* 여러 투표: 투표마다 다른 데이터(config·works·votes…)는 polls/{지금 투표}/ 아래에 있다.
+     화면 코드는 예전처럼 'config', 'votes/5-1/03' 이라고 쓰고, 여기서 앞에 polls/{pid}/ 를 붙인다.
+     학교 공통(classes·staff·secret·hosts·plist)은 그대로 최상위. */
+  const mapP = (p) => pollPath(FB.pid, p);
+  const R = (p) => R0(mapP(p));
+  const mapObj = (base, obj) => {           // update('', {...}) 처럼 키에 경로가 들어 있으면 키마다 바꾼다
+    if (base) return obj;
+    const o = {}; Object.keys(obj).forEach((k) => { o[mapP(k)] = obj[k]; }); return o;
+  };
 
   const FB = {
     uid: user.uid,
+    pid: '',                                     // 지금 고른 투표(polls/{pid}). setPoll 로 바꾼다
     projectId: configFromCode(code).projectId,   // 설정 화면의 Firebase 콘솔 링크용
     fbParam: code === (window.DEFAULT_FB || '') ? '' : code,   // 기본값이면 주소에 안 붙인다(QR이 짧아짐)
     offset: 0,
@@ -62,11 +80,15 @@ async function boot() {
     on: (p, cb, onErr) => onValue(R(p), (s) => cb(s.val()), (e) => { console.warn('[FB.on]', p, e); if (onErr) onErr(e); }),
     get: (p) => get(R(p)).then((s) => s.val()),
     set: (p, v) => set(R(p), v),
-    update: (p, v) => update(R(p), v),
+    update: (p, v) => update(R(p), mapObj(p, v)),
     remove: (p) => remove(R(p)),
     tx: (p, fn) => runTransaction(R(p), fn),
     onDisc: (p) => onDisconnect(R(p)),
-    ts: () => serverTimestamp()
+    ts: () => serverTimestamp(),
+    /* 경로를 바꾸지 않는 원래 도구(예전 데이터 옮기기용) */
+    get0: (p) => get(R0(p)).then((s) => s.val()),
+    update0: (p, v) => update(R0(p), v),
+    setPoll: (pid) => { FB.pid = pid || ''; }
   };
 
   onValue(ref(db, '.info/serverTimeOffset'), (s) => { FB.offset = Number(s.val()) || 0; });
