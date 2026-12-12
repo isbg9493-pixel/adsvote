@@ -81,9 +81,10 @@ function home() {
     (last && V.classes[last] && V.classes[last].mode === 'ind' && !dis
       ? '<button class="btn yellow big wide-btn fadein" id="goLast">➡️ ' + esc(clsName(last)) + ' 투표 이어서 하기</button>' : '') +
     '<div class="paths fadein">' +
-      '<button class="path" id="pStu"' + dis + '><span>👦👧</span><b>학생 투표</b><small>4~6학년 · 한 명씩</small></button>' +
-      '<button class="path" id="pStaff"' + dis + '><span>🧑‍🏫</span><b>교직원 투표</b><small>직책으로 투표</small></button>' +
-      '<button class="path" id="pTally"' + dis + '><span>✋</span><b>학급 일괄 입력</b><small>1~3학년 담임 선생님</small></button>' +
+      // 배치 순서: 1~3학년 일괄 → 4~6학년 학생 → 교직원 (학년 순서대로)
+      '<button class="path" id="pTally"' + dis + '><span>✋</span><b>1~3학년</b><small>담임 선생님 일괄 입력(거수)</small></button>' +
+      '<button class="path" id="pStu"' + dis + '><span>👦👧</span><b>4~6학년</b><small>학생 한 명씩 투표</small></button>' +
+      '<button class="path" id="pStaff"' + dis + '><span>🧑‍🏫</span><b>교직원</b><small>직책으로 투표</small></button>' +
     '</div>' +
     '<button class="btn ghost sm allv" id="allV"' + (n ? '' : ' disabled') + '>📺 작품 모두 보기 (연속 재생)</button>';
   if ($('goLast')) $('goLast').onclick = function () { nums(last); };

@@ -69,3 +69,16 @@ tr.cut td{background:#fdf1f1}
 .addr-t{flex:1;min-width:260px}
 code{display:inline-block;background:var(--soft);padding:6px 10px;border-radius:8px;word-break:break-all;font-size:14px;margin-bottom:8px}
 .wform.set1{grid-template-columns:1fr 160px}
+/* 링크 한꺼번에 넣기: 썸네일 카드 */
+details.card.one summary{cursor:pointer;color:var(--main)}
+.drafts{margin-top:14px}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.dr{background:var(--soft);border-radius:16px;overflow:hidden;border:2px solid transparent}
+.dr.need{border-color:var(--bad)}
+.dthumb{position:relative;display:block;width:100%;padding:0;border-radius:0;aspect-ratio:16/9;background:#000;overflow:hidden}
+.dthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.dplay{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;padding-left:3px}
+.dno{position:absolute;left:8px;top:8px;background:var(--yellow);color:#3a2800;border-radius:999px;padding:3px 10px;font-weight:900;font-size:14px}
+.dfields{display:flex;flex-direction:column;gap:6px;padding:10px}
+.dfields input,.dfields select{padding:9px 10px;font-size:15px}
+.dbtns{gap:6px;justify-content:flex-end}

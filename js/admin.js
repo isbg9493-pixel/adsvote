@@ -217,19 +217,24 @@ function nextNo() { var m = 0; Object.keys(A.d.works || {}).forEach(function (id
 function anyVotes() { return Object.keys(A.d.voted || {}).length || Object.keys(A.d.svoted || {}).length || Object.keys(A.d.tallied || {}).length; }
 function newId() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
 
+/* 🎬 작품 탭
+   위: 🔗 링크 한꺼번에 붙여 넣기 → [읽어오기] → 썸네일 카드마다 반·모둠·제목을 채워 [모두 저장]
+       (붙여 넣은 목록은 이 기기에 임시 저장 → 새로고침해도 남음. 저장하면 비움)
+   가운데: 하나씩 추가(접어 둠) / 아래: 등록된 작품 목록 */
 function tabWorks() {
   $('tab').innerHTML =
-    '<div class="card"><h2>작품 추가</h2>' +
-      '<div class="wform"><label>작품 번호<input id="fNo" type="number" min="1" max="999"></label>' +
+    '<div class="card"><h2>🔗 영상 링크 한꺼번에 넣기</h2>' +
+      '<p class="hint">유튜브 링크를 한 줄에 하나씩(또는 아무렇게나 섞여 있어도) 붙여 넣고 [읽어오기]를 누르면 썸네일 카드가 생겨요. 썸네일을 눌러 영상을 보고 <b>반·제목</b>을 넣은 뒤 [모두 저장]을 눌러요. 제목은 유튜브 제목으로 미리 채워 볼게요(안 되면 비어 있어요).</p>' +
+      '<textarea id="links" rows="5" placeholder="https://youtu.be/xxxxxxxxxxx&#10;https://youtube.com/shorts/xxxxxxxxxxx&#10;…"></textarea>' +
+      '<div class="row" style="margin-top:8px"><button class="btn navy" id="readLinks">📥 읽어오기</button><span class="muted" id="draftInfo"></span></div>' +
+      '<div id="drafts" class="drafts"></div></div>' +
+    '<details class="card one"><summary><b>＋ 하나씩 추가하기</b></summary>' +
+      '<div class="wform" style="margin-top:12px"><label>작품 번호<input id="fNo" type="number" min="1" max="999"></label>' +
       '<label class="grow">제목<input id="fTitle" maxlength="40" placeholder="예: 내 비밀번호는 나만!"></label>' +
       '<label>출품 반<select id="fCls">' + clsOptions(store('av_lastcls') || '4-1') + '</select></label>' +
       '<label>모둠 <small class="muted">(관리자만 봄)</small><input id="fTeam" maxlength="20" placeholder="예: 3모둠"></label>' +
       '<label class="full">유튜브 링크 <small class="muted">(일부공개)</small><input id="fYt" placeholder="https://youtu.be/…  또는  https://youtube.com/shorts/…"></label></div>' +
-      '<div class="row"><div id="fPrev" class="fprev"></div><button class="btn main" id="fAdd">＋ 추가</button></div>' +
-      '<details class="bulk"><summary>📋 여러 개 한꺼번에 붙여 넣기</summary>' +
-        '<p class="hint">한 줄에 한 작품: <code>반 | 모둠 | 제목 | 유튜브 링크</code> (모둠은 비워도 돼요). 스프레드시트에서 네 칸을 복사해 붙여 넣어도 돼요(탭으로 나뉨).</p>' +
-        '<textarea id="bulk" rows="6" placeholder="5-1 | 3모둠 | 내 비밀번호는 나만! | https://youtu.be/xxxxxxxxxxx"></textarea>' +
-        '<div class="row" style="margin-top:8px"><button class="btn navy" id="bulkGo">한꺼번에 추가</button></div></details></div>' +
+      '<div class="row"><div id="fPrev" class="fprev"></div><button class="btn main" id="fAdd">＋ 추가</button></div></details>' +
     '<div class="card"><h2>작품 목록 <small class="muted" id="wCount"></small></h2><div id="wList"></div></div>';
   $('fNo').value = nextNo();
   $('fYt').oninput = function () { var id = parseYT($('fYt').value); $('fPrev').innerHTML = id ? '<img src="' + ytThumb(id) + '" alt="">' : ($('fYt').value.trim() ? '<span class="err">링크를 알아볼 수 없어요</span>' : ''); };
@@ -239,6 +244,7 @@ function tabWorks() {
     if (!title) return toast('제목을 넣어 주세요.');
     if (!yt) return toast('유튜브 링크를 확인해 주세요.');
     if (noTaken(no)) return toast(no + '번은 이미 있어요.');
+    if (ytTaken(yt)) return toast('이미 등록된 영상이에요.');
     if (anyVotes() && !confirm('이미 투표가 시작됐어요. 지금 작품을 추가하면 먼저 투표한 사람은 이 작품을 못 봤어요. 그래도 추가할까요?')) return;
     var rec = { no: no, title: title, cls: cls, yt: yt, at: FB.now() }; if (team) rec.team = team;
     store('av_lastcls', cls);
@@ -246,26 +252,103 @@ function tabWorks() {
       toast('추가했어요!'); $('fTitle').value = ''; $('fTeam').value = ''; $('fYt').value = ''; $('fPrev').innerHTML = ''; $('fNo').value = nextNo(); $('fTitle').focus();
     }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
   };
-  $('bulkGo').onclick = bulkAdd;
+  $('readLinks').onclick = readLinks;
+  A.drafts = store('av_drafts') || [];
+  drawDrafts();
   drawWorkList();
 }
 function noTaken(no, exceptId) { var w = A.d.works || {}; return Object.keys(w).some(function (id) { return id !== exceptId && w[id].no === no; }); }
-function bulkAdd() {
-  var lines = $('bulk').value.split(/\r?\n/).map(function (s) { return s.trim(); }).filter(Boolean);
-  if (!lines.length) return toast('붙여 넣은 내용이 없어요.');
-  var cls = A.d.classes || {}, up = {}, bad = [], no = nextNo();
-  lines.forEach(function (line, i) {
-    var p = line.split(/\s*[|\t]\s*/);
-    if (p.length === 3) p = [p[0], '', p[1], p[2]];
-    var c = staffCls(p[0]) || String(p[0] || '').trim(), yt = parseYT(p[3]), title = String(p[2] || '').trim().slice(0, 40);
-    if (p.length < 4 || !cls[c] || !title || !yt) { bad.push((i + 1) + '번째 줄'); return; }
-    var rec = { no: no++, title: title, cls: c, yt: yt, at: FB.now() + i };
-    var team = String(p[1] || '').trim().slice(0, 20); if (team) rec.team = team;
+function ytTaken(yt) { var w = A.d.works || {}; return Object.keys(w).some(function (id) { return w[id].yt === yt; }); }
+
+/** 붙여 넣은 글에서 유튜브 영상 ID를 모두 찾는다 (줄바꿈·쉼표·공백 상관없이, 순서 유지, 중복 제거) */
+function idsFromText(text) {
+  var out = [], re = /(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^\s]*&)?v=|embed\/|shorts\/|live\/|v\/))([A-Za-z0-9_-]{11})/g, m;
+  while ((m = re.exec(text))) if (out.indexOf(m[1]) < 0) out.push(m[1]);
+  return out;
+}
+function saveDrafts() { store('av_drafts', A.drafts.length ? A.drafts : null); }
+
+function readLinks() {
+  var ids = idsFromText($('links').value);
+  if (!ids.length) return toast('유튜브 링크를 찾지 못했어요.');
+  var have = {}; A.drafts.forEach(function (d) { have[d.yt] = 1; });
+  var skipReg = 0, skipDup = 0, added = 0;
+  ids.forEach(function (yt) {
+    if (ytTaken(yt)) { skipReg++; return; }
+    if (have[yt]) { skipDup++; return; }
+    have[yt] = 1; added++;
+    A.drafts.push({ yt: yt, cls: '', team: '', title: '' });
+    fetchTitle(yt);
+  });
+  saveDrafts(); $('links').value = ''; drawDrafts();
+  toast(added + '편을 읽어왔어요.' + (skipReg ? '\n이미 등록된 영상 ' + skipReg + '개는 뺐어요.' : '') + (skipDup ? '\n목록에 이미 있는 영상 ' + skipDup + '개는 뺐어요.' : ''), 4000);
+}
+/** 유튜브 제목 미리 채우기 (noembed: 일부공개 영상도 됨). 실패하면 조용히 비워 둔다 */
+function fetchTitle(yt) {
+  var ctl = window.AbortController ? new AbortController() : null;
+  if (ctl) setTimeout(function () { ctl.abort(); }, 6000);
+  fetch('https://noembed.com/embed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + yt), ctl ? { signal: ctl.signal } : {})
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      if (!j || !j.title) return;
+      var d = (A.drafts || []).filter(function (x) { return x.yt === yt; })[0];
+      if (!d || d.title) return;                      // 이미 손으로 넣었으면 건드리지 않음
+      d.title = String(j.title).slice(0, 40); saveDrafts();
+      var inp = document.querySelector('.dr[data-yt="' + yt + '"] .dTitle');
+      if (inp && !inp.value) inp.value = d.title;
+    }).catch(function () {});
+}
+function drawDrafts() {
+  if (!$('drafts')) return;
+  var ds = A.drafts || [];
+  $('draftInfo').textContent = ds.length ? '읽어온 영상 ' + ds.length + '편 · 아직 저장 안 됨' : '';
+  if (!ds.length) { $('drafts').innerHTML = ''; return; }
+  var start = nextNo();
+  $('drafts').innerHTML = '<div class="dgrid">' + ds.map(function (d, i) {
+    return '<div class="dr" data-yt="' + d.yt + '"><button class="dthumb" data-play="' + d.yt + '"><img src="' + ytThumb(d.yt) + '" alt=""><span class="dplay">▶</span><span class="dno">' + (start + i) + '번</span></button>' +
+      '<div class="dfields"><select class="dCls"><option value="">반 고르기</option>' + clsOptions(d.cls) + '</select>' +
+      '<input class="dTeam" maxlength="20" placeholder="모둠 (선택)" value="' + esc(d.team) + '">' +
+      '<input class="dTitle" maxlength="40" placeholder="제목" value="' + esc(d.title) + '">' +
+      '<div class="row dbtns"><button class="btn sm ghost dUp" title="앞으로"' + (i ? '' : ' disabled') + '>▲</button><button class="btn sm ghost dDown" title="뒤로"' + (i < ds.length - 1 ? '' : ' disabled') + '>▼</button><button class="btn sm danger dDel">빼기</button></div></div></div>';
+  }).join('') + '</div>' +
+  '<div class="row" style="margin-top:12px"><button class="btn main big" id="saveDrafts">💾 모두 저장 (' + ds.length + '편)</button><button class="btn ghost" id="clearDrafts">목록 비우기</button>' +
+  '<span class="hint">작품 번호는 카드 순서대로 ' + start + '번부터 매겨져요. ▲▼로 순서를 바꿀 수 있어요.</span></div>';
+  // 입력하면 바로 임시 저장(다시 그리지 않음 → 입력 중 커서가 튀지 않게)
+  $('drafts').querySelectorAll('.dr').forEach(function (el, i) {
+    var d = ds[i];
+    el.querySelector('.dCls').onchange = function (e) { d.cls = e.target.value; el.classList.toggle('need', !d.cls || !d.title.trim()); saveDrafts(); };
+    el.querySelector('.dTeam').oninput = function (e) { d.team = e.target.value; saveDrafts(); };
+    el.querySelector('.dTitle').oninput = function (e) { d.title = e.target.value; el.classList.toggle('need', !d.cls || !d.title.trim()); saveDrafts(); };
+    el.querySelector('.dUp').onclick = function () { ds.splice(i - 1, 0, ds.splice(i, 1)[0]); saveDrafts(); drawDrafts(); };
+    el.querySelector('.dDown').onclick = function () { ds.splice(i + 1, 0, ds.splice(i, 1)[0]); saveDrafts(); drawDrafts(); };
+    el.querySelector('.dDel').onclick = function () { ds.splice(i, 1); saveDrafts(); drawDrafts(); };
+    el.querySelector('[data-play]').onclick = function () { openModal('<h3>' + (start + i) + '번 미리 보기</h3><div class="vbox"><iframe src="' + ytEmbed(d.yt, true) + '" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>', { wide: true }); };
+  });
+  $('saveDrafts').onclick = saveAllDrafts;
+  $('clearDrafts').onclick = function () { if (confirm('읽어온 목록을 비울까요? (저장한 작품은 그대로예요)')) { A.drafts = []; saveDrafts(); drawDrafts(); } };
+}
+function saveAllDrafts() {
+  var ds = A.drafts || [], bad = [];
+  ds.forEach(function (d, i) {
+    var ok = d.cls && (A.d.classes || {})[d.cls] && d.title.trim();
+    var el = $('drafts').querySelectorAll('.dr')[i]; if (el) el.classList.toggle('need', !ok);
+    if (!ok) bad.push(i + 1);
+  });
+  if (bad.length) return toast(bad.length + '편에 반이나 제목이 비어 있어요. 빨간 카드를 채워 주세요.', 4000);
+  if (anyVotes() && !confirm('이미 투표가 시작됐어요. 지금 작품을 추가하면 먼저 투표한 사람은 이 작품을 못 봤어요. 그래도 추가할까요?')) return;
+  var up = {}, no = nextNo(), t = FB.now();
+  ds.forEach(function (d, i) {
+    if (ytTaken(d.yt)) return;   // 그 사이 다른 기기에서 등록됐으면 건너뜀
+    var rec = { no: no++, title: d.title.trim().slice(0, 40), cls: d.cls, yt: d.yt, at: t + i };
+    var team = String(d.team || '').trim().slice(0, 20); if (team) rec.team = team;
     up['works/' + newId() + i] = rec;
   });
-  if (bad.length) return toast('형식을 확인해 주세요: ' + bad.join(', ') + '\n(반 | 모둠 | 제목 | 링크, 반은 5-1처럼)', 5000);
-  FB.update('', up).then(function () { toast(lines.length + '편 추가했어요!'); $('bulk').value = ''; $('fNo').value = nextNo(); },
-    function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
+  var n = Object.keys(up).length;
+  if (!n) { A.drafts = []; saveDrafts(); drawDrafts(); return toast('모두 이미 등록된 영상이에요.'); }
+  $('saveDrafts').disabled = true;
+  FB.update('', up).then(function () {
+    A.drafts = []; saveDrafts(); drawDrafts(); toast(n + '편을 저장했어요!');
+  }, function (e) { $('saveDrafts').disabled = false; toast('저장하지 못했어요: ' + (e.code || e.message)); });
 }
 function drawWorkList() {
   if (!$('wList')) return;
