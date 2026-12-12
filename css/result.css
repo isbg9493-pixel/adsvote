@@ -139,7 +139,7 @@ body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
 .live.l3d .lv-prog{padding:8px 16px}
 .live.l3d .lv-head,.live.l3d .lv-prog,.live.l3d .lv-q{background:rgba(11,20,64,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:16px;padding:10px 16px}
 .live.l3d .lv-title{font-family:var(--display);font-weight:400;text-shadow:0 2px 0 rgba(0,0,0,.4)}
-.live.l3d .ticker{position:fixed;left:3vw;top:calc(3vh + 64px);height:auto;max-width:30vw;font-size:clamp(14px,1.3vw,22px);text-shadow:0 2px 0 var(--ink),0 0 12px rgba(11,20,64,.95)}
+.live.l3d .ticker{position:fixed;right:3vw;left:auto;bottom:2.5vh;top:auto;height:auto;max-width:40vw;align-items:flex-end;text-align:right;font-size:clamp(14px,1.3vw,22px);text-shadow:0 2px 0 var(--ink),0 0 12px rgba(11,20,64,.95)}
 .live.l3d .tk:nth-child(n+3){display:none}   /* 3D: 알림은 두 줄만(도착 아치를 덜 가리게) */
 /* 달리는 중 이름표는 한 단계 작게 — 옆 레인끼리 덜 부딪히게 */
 .s3-tag.rc b{font-size:clamp(12px,1vw,19px)}
@@ -161,12 +161,12 @@ body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
 .note{font-size:16px!important;color:var(--yellow);margin:0!important}
 .th:disabled{opacity:.35}
 
-/* 레인 전광판 (3D 개표 중, 화면 맨 아래 레인마다 한 칸) */
-.s3-plate{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 6px 8px;border-radius:12px;background:rgba(11,20,64,.86);border-top:5px solid var(--c);box-shadow:0 6px 18px rgba(0,0,0,.35);color:#fff;text-align:center;will-change:transform;overflow:hidden}
-.s3-plate .pn{display:block;max-width:100%;font-size:clamp(12px,1.15vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.s3-plate .pn .rk{font-style:normal;display:inline-block;min-width:1.4em;border-radius:99px;background:rgba(255,255,255,.18);margin-right:.25em;font-size:.85em}
-.s3-plate .pv{display:flex;flex-direction:column;align-items:center;line-height:1.08}   /* 표 · 득표율을 늘 두 줄로(칸 높이가 같게) */
-.s3-plate .pv em{font-style:normal;font-family:var(--display);font-size:clamp(15px,1.5vw,30px)}
-.s3-plate .pv strong{font-family:var(--display);font-weight:400;color:var(--yellow);font-size:clamp(18px,2vw,40px)}
+/* 레인 전광판 (3D 개표 중, 화면 왼쪽 세로 줄 — 레인마다 그 높이에 한 칸. --ph = 칸 높이) */
+.s3-plate{position:absolute;left:0;top:0;display:flex;align-items:center;gap:.5em;padding:0 .7em 0 .55em;border-radius:12px;background:rgba(11,20,64,.86);border-left:6px solid var(--c);box-shadow:0 6px 18px rgba(0,0,0,.35);color:#fff;will-change:transform;overflow:hidden;font-size:clamp(12px,calc(var(--ph,60px) * .3),24px)}
+.s3-plate .pn{flex:1;min-width:0;font-size:1em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s3-plate .pn .rk{font-style:normal;display:inline-block;min-width:1.5em;text-align:center;border-radius:99px;background:rgba(255,255,255,.18);margin-right:.3em;font-size:.85em}
+.s3-plate .pv{display:flex;flex-direction:column;align-items:flex-end;line-height:1.02;flex:none}
+.s3-plate .pv em{font-style:normal;font-size:.78em;opacity:.85}
+.s3-plate .pv strong{font-family:var(--display);font-weight:400;color:var(--yellow);font-size:1.5em}
 .s3-plate.lead{background:rgba(70,52,0,.9);box-shadow:0 0 0 3px var(--sun),0 6px 18px rgba(0,0,0,.35)}
 .s3-tag.rc b{font-size:clamp(13px,1.1vw,20px);padding:.05em .55em}

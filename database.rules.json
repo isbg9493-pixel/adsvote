@@ -291,6 +291,12 @@
     "public": {
       ".read": "auth != null",
       ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()"
+    },
+    "_rv": {
+      "$v": {
+        ".read": "$v === 'r20261213'",
+        ".write": false
+      }
     }
   }
 }

@@ -3,7 +3,8 @@
  *
  * 와글와글 팀게임(teamgamewagle)의 3D 무대(js/stage3d.js)를 가져와 개표방송에 맞게 줄인 것.
  *  - 밤 운동장(관중석·조명탑·만국기·별) + 후보(작품)마다 꼬마 캐릭터 한 명
- *  - 개표 중: 결승선 쪽(카메라 쪽)으로 달려온다. 최종 1위 점수 = 결승선이라 마지막 표에서 1위가 결승선을 밟는다
+ *  - 개표 중: 옆에서 보는 경기장 — 왼쪽 출발 → 오른쪽 도착으로 달린다. 최종 1위 점수 = 결승선이라 마지막 표에서 1위가 결승선을 밟는다
+ *    레인 전광판(이름·표·득표율)은 화면 왼쪽 세로 줄, 레인마다 그 높이에
  *  - 끝나면 시상대: 3등 → 2등 → 1등 차례로 단이 솟고, 1위는 왕관
  *  - 캐릭터는 번호로 모양이 정해짐(머리 10종 × 머리색 × 피부 × 소품), 윗옷 = 색 + 등번호(작품·기호 번호)
  * 종목(theme): run 달리기 · swim 수영(물에 잠기고 자유형, 레인 로프·출발대·도착 벽) · car 자동차(차에 타고 운전, 아스팔트·연석)
@@ -17,8 +18,9 @@ const Stage3D = (window.Stage3D = { on: false });
 let THREE, renderer, scene, camera, clock, tagLayer, GRAD, G = {};
 const S = { key: '', visible: false, n: 0, names: [], chars: [], mode: '', steps: [], trackG: null, laneW: 1.6,
   cam: { p: [0, 4, 16], l: [0, 2, 0], tp: [0, 4, 16], tl: [0, 2, 0] }, shift: [0, 0], tshift: [0, 0], t: 0, final: null };
-const START_Z = -18, FINISH_Z = 4.2;   // 달리는 거리(2026-12-11: -8 → -18, 뛰는 길이 너무 짧았다). 관중석 앞 담이 -21.4 라 여기까지
-const BACK_Z = START_Z - 1.2;          // 쉬는 화면에서 캐릭터가 물러나 서는 곳(트랙 뒤 끝)
+/* 개표 경기장은 옆에서 본다: 왼쪽(START_X) 출발 → 오른쪽(FINISH_X) 도착. 레인은 앞뒤(z)로 쌓임 — 1번 레인이 맨 뒤(화면 위) */
+const START_X = -15, FINISH_X = 15;   // 트랙 길이 30 (짧으면 어색해서 길게)
+const BACK_Z = -9;                     // 쉬는 화면에서 캐릭터가 물러나 서는 곳
 
 /* ---------- 작은 도구 ---------- */
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -85,71 +87,78 @@ function buildWorld() {
     S.steps.push({ m, x: d[0], full: d[1], h: 0, th: 0 });
   });
 }
-/** 경기장: 레인 수·종목(run 달리기 · swim 수영 · car 자동차)이 바뀌면 다시 만든다. 셋 다 출발·도착 아치를 세운다 */
+/** 레인 z 자리 (1번 = 맨 뒤) */
+function laneZ(i) { return -S.n * S.laneW / 2 + (i + 0.5) * S.laneW; }
+/** 경기장: 레인 수·종목(run 달리기 · swim 수영 · car 자동차)이 바뀌면 다시 만든다.
+    옆에서 보는 경기장 — 왼쪽 출발, 오른쪽 도착. 뒤쪽에 '출발'·'도착' 간판, 앞쪽 바닥에 큰 글자 */
 function buildTrack(n, theme) {
   if (S.trackG) { scene.remove(S.trackG); S.trackG.traverse((o) => { if (o.geometry) o.geometry.dispose(); }); }
   S.waterTex = null;
-  const g = (S.trackG = new THREE.Group()), lw = (S.laneW = Math.max(1.15, Math.min(2.1, 21 / n))), W = n * lw, len = FINISH_Z - START_Z + 3.4, mid = (START_Z + FINISH_Z) / 2 + 0.3;
+  const g = (S.trackG = new THREE.Group()), lw = (S.laneW = Math.max(1.3, Math.min(1.9, 14 / Math.max(1, n)))), W = n * lw;
+  const L = FINISH_X - START_X, len = L + 5, midX = (START_X + FINISH_X) / 2;
+  /** 바닥 판: w = 가로(x) 길이, d = 앞뒤(z) 길이 */
   const flat = (w, d, m, x, z, y) => { const o = mesh(new THREE.PlaneGeometry(w, d), m, x, y || 0.001, z); o.rotation.x = -Math.PI / 2; g.add(o); return o; };
   const white = basic(0xf5f7ff);
-  const chk = canvasTex(64, 16, (c) => { for (let x = 0; x < 8; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) % 2 ? '#0b1440' : '#f5f7ff'; c.fillRect(x * 8, y * 8, 8, 8); } });
-  chk.wrapS = THREE.RepeatWrapping; chk.repeat.x = Math.max(2, Math.round(W / 2)); chk.magFilter = THREE.NearestFilter;
-  /** 땅에 칠한 큰 글자 (출발선 뒤 '출발') */
-  const paint = (txt, z, color) => {
-    const t = canvasTex(512, 128, (c) => { c.fillStyle = color; c.font = '900 104px Jua, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 256, 70); });
-    flat(Math.min(W, 6.4), 1.6, basic(0xffffff, { map: t, transparent: true, depthWrite: false }), 0, z, 0.008);
+  const chkTex = (rep) => { const t = canvasTex(16, 64, (c) => { for (let y = 0; y < 8; y++) for (let x = 0; x < 2; x++) { c.fillStyle = (x + y) % 2 ? '#0b1440' : '#f5f7ff'; c.fillRect(x * 8, y * 8, 8, 8); } }); t.wrapT = THREE.RepeatWrapping; t.repeat.y = rep; t.magFilter = THREE.NearestFilter; return t; };
+  const chk = chkTex(Math.max(2, Math.round(W / 1.2)));
+  /** 바닥에 칠한 큰 글자 (카메라 쪽에서 바로 읽히게) */
+  const paint = (txt, x, z, color) => {
+    const t = canvasTex(512, 160, (c) => { c.fillStyle = color; c.font = '900 120px Jua, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 256, 86); });
+    flat(3.6, 1.1, basic(0xffffff, { map: t, transparent: true, depthWrite: false }), x, z, 0.012);
   };
+  const apron = W / 2 + 0.95;   // 앞쪽 가장자리(글자 칠할 곳)
   if (theme === 'swim') {
-    // 수영장: 흰 타일 바닥(물가) + 파란 물 + 레인 로프(빨강·하양·파랑 구슬) + 출발대 + 도착 벽
     const tile = canvasTex(64, 64, (c) => { c.fillStyle = '#e8f1fb'; c.fillRect(0, 0, 64, 64); c.strokeStyle = '#b9cbe2'; c.lineWidth = 3; c.strokeRect(0, 0, 64, 64); });
-    tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.repeat.set((W + 6) / 1.2, (len + 6) / 1.2);
-    flat(W + 6, len + 6, toon(0xffffff, { map: tile }), 0, mid);
-    flat(W, len - 2.4, toon(0x0f5fae), 0, mid + 0.6, 0.004);   // 물 바닥(깊은 파랑)
+    tile.wrapS = tile.wrapT = THREE.RepeatWrapping; tile.repeat.set((len + 4) / 1.2, (W + 5) / 1.2);
+    flat(len + 4, W + 5, toon(0xffffff, { map: tile }), midX, 0);
+    const wl = L + 0.6, wx = (START_X + 0.3 + FINISH_X + 0.9) / 2;
+    flat(wl, W, toon(0x0f5fae), wx, 0, 0.004);
     const wt = canvasTex(256, 256, (c) => {
-      const gg = c.createLinearGradient(0, 0, 0, 256); gg.addColorStop(0, '#39a7f0'); gg.addColorStop(1, '#1d86d8'); c.fillStyle = gg; c.fillRect(0, 0, 256, 256);
-      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 4; for (let k = 0; k < 9; k++) { c.beginPath(); for (let x = 0; x <= 256; x += 16) c.lineTo(x, k * 30 + 10 + Math.sin(x / 20 + k) * 6); c.stroke(); }
+      const gg = c.createLinearGradient(0, 0, 256, 0); gg.addColorStop(0, '#39a7f0'); gg.addColorStop(1, '#1d86d8'); c.fillStyle = gg; c.fillRect(0, 0, 256, 256);
+      c.strokeStyle = 'rgba(255,255,255,.35)'; c.lineWidth = 4; for (let k = 0; k < 9; k++) { c.beginPath(); for (let y = 0; y <= 256; y += 16) c.lineTo(k * 30 + 10 + Math.sin(y / 20 + k) * 6, y); c.stroke(); }
     });
-    wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(W / 4, (len - 2.4) / 4); S.waterTex = wt;
-    const water = flat(W, len - 2.4, basic(0xffffff, { map: wt, transparent: true, opacity: 0.78, depthWrite: false }), 0, mid + 0.6, 0.34);
+    wt.wrapS = wt.wrapT = THREE.RepeatWrapping; wt.repeat.set(wl / 4, W / 4); S.waterTex = wt;
+    const water = flat(wl, W, basic(0xffffff, { map: wt, transparent: true, opacity: 0.78, depthWrite: false }), wx, 0, 0.34);
     water.renderOrder = 2;   // 사람보다 나중에 그려서 몸이 물에 잠겨 보이게
     const ropeG = new THREE.SphereGeometry(0.07, 8, 6), rc = [basic(0xe23d3d), basic(0xf5f7ff), basic(0x2f6fe0)];
-    for (let i = 1; i < n; i++) for (let z = START_Z + 0.9, k = 0; z < FINISH_Z + 0.6; z += 0.32, k++) { const b = mesh(ropeG, rc[Math.floor(k / 3) % 3], -W / 2 + i * lw, 0.36, z); g.add(b); }
-    const blk = new THREE.BoxGeometry(lw * 0.55, 0.3, 0.6);
-    for (let i = 0; i < n; i++) { const b = mesh(blk, toon(0xf5f7ff), -W / 2 + (i + 0.5) * lw, 0.15, START_Z - 0.1); g.add(b); }
-    g.add(mesh(new THREE.BoxGeometry(W, 0.5, 0.25), basic(0xffffff, { map: chk }), 0, 0.25, FINISH_Z + 0.9));   // 도착 벽(체크무늬 터치판)
-    paint('출발', START_Z - 1.6, '#1d4f9c');
+    for (let i = 1; i < n; i++) for (let x = START_X + 0.5, k = 0; x < FINISH_X + 0.9; x += 0.32, k++) g.add(mesh(ropeG, rc[Math.floor(k / 3) % 3], x, 0.36, -W / 2 + i * lw));
+    const blk = new THREE.BoxGeometry(0.6, 0.3, lw * 0.55);
+    for (let i = 0; i < n; i++) g.add(mesh(blk, toon(0xf5f7ff), START_X - 0.15, 0.15, -W / 2 + (i + 0.5) * lw));
+    g.add(mesh(new THREE.BoxGeometry(0.25, 0.5, W), basic(0xffffff, { map: chkTex(Math.round(W / 1.2)) }), FINISH_X + 0.95, 0.25, 0));   // 도착 벽(체크무늬 터치판)
+    paint('출발 ▶', START_X + 1.6, apron + 0.6, '#1d4f9c'); paint('도착', FINISH_X - 1.6, apron + 0.6, '#c0392b');
   } else if (theme === 'car') {
-    // 자동차 경주: 아스팔트 + 흰 점선 차선 + 빨강·하양 연석
-    flat(W + 0.5, len, toon(0x3b3f47), 0, mid);
-    for (let i = 1; i < n; i++) for (let z = START_Z + 0.9; z < FINISH_Z; z += 1.4) flat(0.08, 0.7, white, -W / 2 + i * lw, z, 0.004);
-    const kerb = canvasTex(16, 64, (c) => { for (let y = 0; y < 4; y++) { c.fillStyle = y % 2 ? '#f5f7ff' : '#e23d3d'; c.fillRect(0, y * 16, 16, 16); } });
-    kerb.wrapT = THREE.RepeatWrapping; kerb.repeat.y = len / 1.6;
-    [-1, 1].forEach((sd) => flat(0.45, len, basic(0xffffff, { map: kerb }), sd * (W / 2 + 0.45), mid, 0.003));
-    flat(W, 0.14, white, 0, START_Z + 0.9, 0.005);
-    flat(W, 0.6, basic(0xffffff, { map: chk }), 0, FINISH_Z + 0.55, 0.006);
-    paint('출발', START_Z - 1.4, '#ffd23f');
+    flat(len, W + 0.5, toon(0x3b3f47), midX, 0);
+    for (let i = 1; i < n; i++) for (let x = START_X + 0.9; x < FINISH_X; x += 1.4) flat(0.7, 0.08, white, x, -W / 2 + i * lw, 0.004);
+    const kerb = canvasTex(64, 16, (c) => { for (let x = 0; x < 4; x++) { c.fillStyle = x % 2 ? '#f5f7ff' : '#e23d3d'; c.fillRect(x * 16, 0, 16, 16); } });
+    kerb.wrapS = THREE.RepeatWrapping; kerb.repeat.x = len / 1.6;
+    [-1, 1].forEach((sd) => flat(len, 0.45, basic(0xffffff, { map: kerb }), midX, sd * (W / 2 + 0.45), 0.003));
+    flat(0.14, W, white, START_X + 0.9, 0, 0.005);
+    flat(0.6, W, basic(0xffffff, { map: chk }), FINISH_X + 0.35, 0, 0.006);
+    paint('출발 ▶', START_X + 1.8, apron + 0.4, '#ffd23f'); paint('도착', FINISH_X - 1.6, apron + 0.4, '#ffd23f');
   } else {
-    // 달리기: 흙빛 트랙 + 흰 레인 선 + 출발선 + 도착 체크무늬
-    flat(W + 0.5, len, toon(0xc9623c), 0, mid);
-    for (let i = 0; i <= n; i++) flat(0.07, len, white, -W / 2 + i * lw, mid, 0.004);
-    flat(W, 0.14, white, 0, START_Z + 0.7, 0.005);
-    flat(W, 0.5, basic(0xffffff, { map: chk }), 0, FINISH_Z + 0.55, 0.006);
-    paint('출발', START_Z - 1.4, '#f5f7ff');
+    flat(len, W + 0.5, toon(0xc9623c), midX, 0);
+    for (let i = 0; i <= n; i++) flat(len, 0.07, white, midX, -W / 2 + i * lw, 0.004);
+    flat(0.14, W, white, START_X + 0.5, 0, 0.005);
+    flat(0.5, W, basic(0xffffff, { map: chk }), FINISH_X + 0.35, 0, 0.006);
+    flat(len, 1.2, toon(0xb5552f), midX, apron, 0.002);   // 앞쪽 흙 가장자리(글자 자리)
+    paint('출발 ▶', START_X + 1.6, apron, '#f5f7ff'); paint('도착', FINISH_X - 1.6, apron, '#ffd23f');
   }
-  // 아치: 기둥 둘 + 글자 띠 (출발 = 하늘색, 도착 = 노랑 + 체크무늬 테두리)
-  const arch = (z, txt, bg, fg) => {
-    const span = W + 1.6, hgt = 3.5;
-    [-1, 1].forEach((sd) => g.add(mesh(new THREE.CylinderGeometry(0.12, 0.14, hgt, 10), toon(0xf5f7ff), sd * span / 2, hgt / 2, z)));
-    const t = canvasTex(1024, 160, (c) => {
-      c.fillStyle = bg; c.fillRect(0, 0, 1024, 160);
-      for (let x = 0; x < 64; x++) for (let y = 0; y < 2; y++) { c.fillStyle = (x + y) % 2 ? '#0b1440' : '#f5f7ff'; c.fillRect(x * 16, y * 10, 16, 10); c.fillRect(x * 16, 140 + y * 10, 16, 10); }
-      c.fillStyle = fg; c.font = '900 92px Jua, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 512, 84);
+  // 간판: 뒤쪽(레인 너머)에 기둥 둘 + 글자 판 — 카메라를 정면으로 봄
+  const sign = (x, txt, bg, fg) => {
+    const z = -W / 2 - 0.9, w = 3.8, h = 1.25, y = 2.3;
+    [-1, 1].forEach((sd) => g.add(mesh(new THREE.CylinderGeometry(0.08, 0.1, y + h / 2, 8), toon(0xf5f7ff), x + sd * (w / 2 - 0.2), (y + h / 2) / 2, z)));
+    const t = canvasTex(640, 210, (c) => {
+      c.fillStyle = bg; c.fillRect(0, 0, 640, 210);
+      for (let k = 0; k < 40; k++) for (let r = 0; r < 2; r++) { c.fillStyle = (k + r) % 2 ? '#0b1440' : '#f5f7ff'; c.fillRect(k * 16, r * 10, 16, 10); c.fillRect(k * 16, 190 + r * 10, 16, 10); }
+      c.fillStyle = fg; c.font = '900 104px Jua, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(txt, 320, 112);
     });
-    const ban = mesh(new THREE.BoxGeometry(span, 0.85, 0.1), [toon(0xf5f7ff), toon(0xf5f7ff), toon(0xf5f7ff), toon(0xf5f7ff), basic(0xffffff, { map: t }), basic(0xffffff, { map: t })], 0, hgt - 0.3, z);
-    g.add(ban);
+    g.add(mesh(new THREE.BoxGeometry(w, h, 0.1), [toon(0xf5f7ff), toon(0xf5f7ff), toon(0xf5f7ff), toon(0xf5f7ff), basic(0xffffff, { map: t }), toon(0xf5f7ff)], x, y, z));
   };
-  arch(START_Z - 0.6, '출발  START', '#36a3ff', '#ffffff');
-  arch(FINISH_Z + 1.1, '🏁 도착  FINISH 🏁', '#ffd23f', '#0b1440');
+  sign(START_X, '출발 START', '#36a3ff', '#ffffff');
+  sign(FINISH_X + 0.3, '🏁 도착', '#ffd23f', '#0b1440');
+  // 도착선 양 끝 체크무늬 기둥(앞·뒤)
+  const pole = new THREE.CylinderGeometry(0.09, 0.09, 2.6, 10), pm = basic(0xffffff, { map: chkTex(6) });
+  [-1, 1].forEach((sd) => g.add(mesh(pole, pm, FINISH_X + 0.35, 1.3, sd * (W / 2 + 0.35))));
   scene.add(g);
 }
 
@@ -260,7 +269,7 @@ function ensureN(labels, nums, theme) {
   if (key !== S.key) {
     S.chars.forEach((c) => { scene.remove(c.root); c.tag.remove(); c.plate.remove(); c.mats.forEach((m) => { if (m.map) m.map.dispose(); m.dispose(); }); });
     S.chars = []; S.n = labels.length; S.key = key; S.theme = theme; buildTrack(S.n, theme);
-    for (let i = 0; i < S.n; i++) { const c = makeChar(i, S.n, nums && nums[i]); c.x = c.tx = (i - (S.n - 1) / 2) * 1.2; c.z = c.tz = BACK_Z; S.chars.push(c); }
+    for (let i = 0; i < S.n; i++) { const c = makeChar(i, S.n, nums && nums[i]); c.x = c.tx = START_X - 2; c.z = c.tz = laneZ(i); S.chars.push(c); }
   }
   S.chars.forEach((c) => { c.root.visible = true; });
   S.names = labels.slice();
@@ -275,13 +284,14 @@ Stage3D.idle = function () {
 /** 출발선에서 몸 풀기 (3·2·1 동안) */
 Stage3D.ready = function (labels, nums, theme) {
   ensureN(labels, nums, theme); S.mode = 'ready'; hideSteps(); if (S.trackG) S.trackG.visible = true;
-  const f = Math.max(1, (S.n * S.laneW + 1) / 12.4) * Math.max(1, 1.78 / camera.aspect);
-  setCam([0, 3.4 * f, START_Z + 11 * f], [0, 3.4 * f, START_Z], [0, -0.02]);
+  // 출발선을 오른쪽 앞에서 비스듬히 — 줄 선 선수들이 한눈에(오른쪽을 보고 서 있음)
+  const W = S.n * S.laneW, a = Math.max(1, 1.78 / camera.aspect);
+  setCam([START_X + 6.5 * a, 3.2 + W * 0.18, W / 2 + 6.5 * a], [START_X + 0.6, 1.1, 0], [0, -0.03]);
   S.chars.forEach((c, i) => {
-    lane(c, i); c.tz = START_Z; c.anim = 'ready'; c.tdim = 0; c.tyaw = 0; c.tagOn = true; c.crown.visible = false; setFace(c, 'normal'); setTag(c, '<b>' + esc(labels[i]) + '</b>');
+    lane(c, i); c.tx = START_X; c.anim = 'ready'; c.tdim = 0; c.tyaw = Math.PI / 2; c.tagOn = true; c.crown.visible = false; setFace(c, 'normal'); setTag(c, '<b>' + esc(labels[i]) + '</b>');
     gear(c, true);
-    if (S.theme === 'swim') { c.tz = START_Z - 0.1; c.ty = 0.3; }   // 출발대 위
-    if (S.theme === 'car') { c.anim = 'drive'; c.tz = START_Z + 0.2; }
+    if (S.theme === 'swim') { c.tx = START_X - 0.15; c.ty = 0.3; }   // 출발대 위
+    if (S.theme === 'car') { c.anim = 'drive'; c.tx = START_X + 0.3; }
   });
 };
 /** 종목 장비: 자동차면 차에 태우고(다리 숨김), 아니면 내림 */
@@ -289,9 +299,12 @@ function gear(c, on) {
   const inCar = on && S.theme === 'car';
   c.car.visible = inCar; c.legL.visible = c.legR.visible = !inCar; c.shadow.visible = !(on && S.theme === 'swim');
 }
-function lane(c, i) { c.tx = (i - (S.n - 1) / 2) * S.laneW; c.ty = 0; c.step = -1; c.tsc = Math.min(1.25, S.laneW / 1.25); }
-/* 긴 트랙을 한 화면에 — 위쪽 HUD(제목·개표율) 자리만큼 화면을 아래로 내림 */
-function raceCam() { const f = Math.max(1, (S.n * S.laneW) / 15.5) * Math.max(1, 1.78 / camera.aspect); setCam([0, 18 * f, 15.5 * f + 2.5], [0, 0, -6.6], [0, -0.01]); }   // 아래쪽에 레인 전광판 자리를 남김   // 출발 아치부터 도착 아치까지 한 화면에(위 HUD 자리만큼 아래로)
+function lane(c, i) { c.tz = laneZ(i); c.ty = 0; c.step = -1; c.tsc = Math.min(1.55, S.laneW / 1.15); }   // 트랙이 길어 멀리서 보니 캐릭터를 조금 크게
+/* 옆에서 본 경기장 한 화면: 왼쪽 출발 ~ 오른쪽 도착. 왼쪽에 레인 전광판 자리(화면을 오른쪽으로 밀어 줌), 위에는 HUD 자리 */
+function raceCam() {
+  const W = S.n * S.laneW, a = Math.max(1, 1.78 / camera.aspect), d = (30 + W * 0.15) * a;   // 긴 트랙(30)이 레인 수와 상관없이 한 화면에
+  setCam([1.3, 3 + d * 0.78, W / 2 + d * 0.6], [1.3, 0, -W * 0.05], [0.11, 0.045]);   // 높이 내려다봐서 레인 사이가 넓게(전광판 칸도 커짐)
+}
 /** 개표 중: values[i] / max 만큼 결승선 쪽으로. lead = 지금 1위 번호(-1 이면 없음). live=false 면 도착 뒤 멈춰 섬 */
 Stage3D.race = function (values, max, tags, lead, live, plates) {
   if (!S.n) return;
@@ -302,12 +315,12 @@ Stage3D.race = function (values, max, tags, lead, live, plates) {
   S.chars.forEach((c, i) => {
     lane(c, i);
     const v = values[i] || 0, isLead = i === lead && v > 0;
-    const z0 = S.theme === 'swim' ? START_Z + 1.2 : S.theme === 'car' ? START_Z + 0.2 : START_Z;   // 수영은 물에 뛰어든 자리부터
-    c.tz = lerp(z0, FINISH_Z, Math.min(1, v / m));
+    const x0 = S.theme === 'swim' ? START_X + 1.0 : S.theme === 'car' ? START_X + 0.3 : START_X;   // 수영은 물에 뛰어든 자리부터
+    c.tx = lerp(x0, FINISH_X, Math.min(1, v / m));
     if (S.theme === 'swim') c.anim = live ? 'swim' : (isLead ? 'treadCheer' : 'tread');
     else if (S.theme === 'car') c.anim = live ? 'drive' : (isLead ? 'driveCheer' : 'drive');
     else c.anim = live ? 'run' : (isLead ? 'cheer' : 'idle');
-    gear(c, true); c.tdim = 0; c.tyaw = 0; c.tagOn = true;
+    gear(c, true); c.tdim = 0; c.tyaw = Math.PI / 2; c.tagOn = true;   // 오른쪽(도착)을 보고 달림
     c.speed = live ? 0.85 + (v > (c.lastV || 0) ? 0.5 : 0) : 1; c.lastV = v;
     c.crown.visible = isLead; setFace(c, isLead ? 'happy' : 'normal');
     setTag(c, tags[i] || '', (isLead ? 'lead ' : '') + 'rc');
@@ -404,17 +417,20 @@ function frame() {
  * 한 단씩 엇갈려 올리고(발밑은 내리고) 가는 선으로 캐릭터와 이어 준다. 달리는 중에는 엇갈리지 않는다(계속 움직여서 깜빡이니까).
  *  - 겹침 판단은 화면에 놓인 네모끼리. 시상대의 큰 이름표 → 왼쪽부터 차례로, 가장 낮은 빈 단에 놓는다.
  */
-/** 레인 전광판: 화면 맨 아래 한 줄, 칸 너비 = 도착 아치 높이에서 본 그 레인 너비 */
+/** 레인 전광판: 화면 왼쪽 세로 한 줄 — 칸마다 자기 레인 높이에 맞춰 놓는다(출발선 왼쪽 빈 자리) */
 function placePlates(W, Hh) {
   const on = (S.mode === 'race' || S.mode === 'rank') && S.chars.some((c) => c.plateHtml);
+  if (!on) { S.chars.forEach((c) => { if (c.plate.style.display !== 'none') c.plate.style.display = 'none'; }); return; }
+  const pts = S.chars.map((c, i) => { V.a.set(START_X - 0.8, 0.45, laneZ(i)).project(camera); return { x: (V.a.x * 0.5 + 0.5) * W, y: (-V.a.y * 0.5 + 0.5) * Hh }; });
+  const left = Math.max(10, W * 0.02), right = Math.min.apply(null, pts.map((p) => p.x)) - 10, pw = Math.max(170, Math.min(W * 0.26, right - left));
   S.chars.forEach((c, i) => {
-    if (!on || !c.plateHtml) { if (c.plate.style.display !== 'none') c.plate.style.display = 'none'; return; }
-    const x0 = -S.n * S.laneW / 2 + i * S.laneW, z = FINISH_Z + 1.1;
-    V.a.set(x0 + 0.06, 0, z).project(camera); const l = (V.a.x * 0.5 + 0.5) * W;
-    V.a.set(x0 + S.laneW - 0.06, 0, z).project(camera); const r = (V.a.x * 0.5 + 0.5) * W;
+    if (!c.plateHtml) { c.plate.style.display = 'none'; return; }
+    const gap = S.n > 1 ? Math.abs((pts[Math.min(S.n - 1, i + 1)].y - pts[Math.max(0, i - 1)].y) / (i === 0 || i === S.n - 1 ? 1 : 2)) : 90;
     if (c.plate.style.display === 'none') c.plate.style.display = '';
-    c.plate.style.width = Math.max(60, r - l - 6).toFixed(0) + 'px';
-    c.plate.style.transform = 'translate(' + (l + 3).toFixed(1) + 'px,' + (Hh - (c.plate.offsetHeight || 60) - 10) + 'px)';
+    const h = Math.max(34, Math.min(96, gap - 6));
+    c.plate.style.width = pw.toFixed(0) + 'px'; c.plate.style.height = h.toFixed(0) + 'px';
+    c.plate.style.setProperty('--ph', h.toFixed(0) + 'px');
+    c.plate.style.transform = 'translate(' + left.toFixed(1) + 'px,' + (pts[i].y - h / 2).toFixed(1) + 'px)';
   });
 }
 function placeTags(W, Hh) {

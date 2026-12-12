@@ -54,6 +54,7 @@ async function boot() {
 
   const FB = {
     uid: user.uid,
+    projectId: configFromCode(code).projectId,   // 설정 화면의 Firebase 콘솔 링크용
     fbParam: code === (window.DEFAULT_FB || '') ? '' : code,   // 기본값이면 주소에 안 붙인다(QR이 짧아짐)
     offset: 0,
     connected: false,

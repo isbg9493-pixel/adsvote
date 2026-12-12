@@ -8,14 +8,14 @@
 | 파일 | 하는 일 |
 |---|---|
 | `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). 첫 화면 버튼 = 투표 대상(groups) 순서. how=tally: 교직원 코드 → 반 → 하나씩 손 든 수 / how=ind: 반 → 번호 → 고르기 / how=staff: 코드 → 직책 → 고르기. 종류별 화면: pick(카드 N개, 섞음) · elect(기호 번호, 1명) · rank(고른 순서 = 1위…, 섞음) · survey(질문 + 큰 보기 버튼) |
-| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·초기화) / 🔗 주소 |
+| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·🛡️ 보안 규칙(복사·콘솔 링크·최신 확인)·초기화) / 🔗 주소 |
 | `result.html` + `js/result.js` + `css/result.css` | 개표방송(교실 TV). `public/result`만 읽음. 연출(3D 🏃 달리기(기본) · 🏊 수영 · 🏎️ 자동차 + 2D 📺 방송 막대 · 🏃 달리기 — 예전 이름 '3d'·'swim'·'car' 는 `normTheme` 이 3D 로 바꿈, 3D 를 못 켜면 같은 종목 2D)·시간 고르기 → 3·2·1 → 시간순으로 표 더하기 → 1위 + 꽃가루 + 순위표(3D 는 시상대). **🧪 샘플 미리보기**: `?demo=1`(선거)·`?demo=pick`·`?demo=survey` 또는 처음 화면 버튼 — `makeDemo` 가 표·선두 교체·저학년 투표함이 섞인 가짜 결과를 만든다(Firebase 안 씀, 샘플 중엔 공개 결과가 와도 화면 유지) |
 | `js/stage3d.js` | 🏟️ 3D 운동장(모듈, three.js 0.170 CDN) — **와글와글 팀게임(teamgamewagle) `js/stage3d.js`에서 가져와 줄인 것**(밤 운동장·꼬마 캐릭터·툰 재질·이름표 겹침 풀기). `Stage3D.ready(labels, nums, kind)`(kind = run·swim·car) → `race(values, max, tags, lead, live, plates)` → `podium(top, rest)`, `show(on)`, `setTop(px)`. 경기장(`buildTrack`)은 종목마다: 흙빛 트랙 / 수영장(물이 몸을 덮음·레인 로프·출발대·도착 벽, 자유형 `swim`·물에 서기 `tread`) / 아스팔트·연석(차에 태움 `gear`, `drive`). 셋 다 **출발·도착 아치** + 땅에 '출발'. 시상대 때는 경기장을 숨김(잔디 위). 후보 11개~·WebGL 없음·짧은 변 420px 미만·`?3d=0` 이면 `Stage3D.on=false` → 2D 달리기 |
 | `setup.html` + `js/setup.js` + `css/setup.css` | 다른 선생님 공유용: `#guide` 앱 소개 / `#connect` Firebase 연결 |
 | `js/common.js` | 공통: fbReady·toast·store·esc·openModal, **TYPES·cfgOf**(설정 읽기, 빈 값 기본값), 기본 학급·투표 대상·직책, `picksOf`(p1…p5, 예전 a/b), `optLabel`, `parseYT`, **`calcScores`** |
 | `js/fb.js` | Firebase 연결(모듈). 다른 파일은 SDK 대신 `window.FB`만 쓴다. 저장 키 `av_fb` |
 | `js/config.js` | `DEFAULT_FB` 연결 코드 (adsvote 프로젝트, 비밀 아님) |
-| `database.rules.json` | 보안 규칙 — setup.html이 이 파일을 그대로 복사해 준다. **바꾸면 Firebase 콘솔에 다시 게시해야 함** |
+| `database.rules.json` | 보안 규칙 — setup.html·⚙️ 설정 [규칙 복사]가 이 파일을 그대로 복사해 준다. **바꾸면 Firebase 콘솔에 다시 게시해야 함**. 맨 끝 `_rv/{버전}` 은 읽기 확인용: admin.js `RULES_VER` 과 같은 글자일 때만 읽힘 → 설정 화면 ✅/⚠️. **규칙을 바꾸면 둘 다 올린다** |
 | `tools/test-score.cjs` | 점수 계산 시험: `node tools/test-score.cjs` |
 
 빌드 도구 없음. 고치고 푸시하면 GitHub Pages에 그대로 올라간다.
@@ -59,6 +59,7 @@ voted/{g-c}/{번호}          시각 — ✓ 표시(누구나 읽기). votes가 
 svotes/{sNN} · svoted      {p1…pK, at, k} / 시각
 tallies/{g-c} · tallied    {counts:{wID:수}, at, k} / 시각. 각 수 ≤ n
 anon/{aID}                 {c?, s?, p1…, at}  실명 기록 지우기 뒤의 익명 표(관리자만)
+_rv/{RULES_VER}            데이터 없음. 규칙 버전 확인용(읽기만 허용)
 public/result              개표방송용 사진: {title, type, mode, unit, showScore, showCls, prize, question, theme, dur, opts{id:{no,title,cls?,yt?|img?}},
                             ev[[초, id, 값, 반(일괄만)]], rows[{id,no,title,cls?,score,rank}], winners[반], winWorks[id], total, t0, at}
 ```
@@ -70,7 +71,7 @@ public/result              개표방송용 사진: {title, type, mode, unit, sho
 - **투표 화면에 반·모둠 이름을 보여 주지 않는다**. pick·rank는 순서 섞기를 없애지 않는다.
 - 투표 원본(votes·svotes·tallies·anon)에 `.read`를 넓히지 않는다. 결과는 `public/result` 사진으로만. 개인 표의 사건(ev)에는 반을 붙이지 않는다(비밀 보장 — 일괄 입력만 반 표시).
 - 아래 고정 막대처럼 입력 칸 바로 옆 버튼이 있는 곳은 막대를 **통째로 다시 그리지 않는다**(change → 다시 그리기 → 누른 버튼이 사라짐). 글자·disabled만 바꾼다.
-- 3D 개표: 값 ÷ 최종 1위 값 = 출발선(START_Z) → 결승선(FINISH_Z). 레인 = 후보 고정. **머리 위 이름표는 짧게(메달 + 번호)**, 이름·표·득표율은 화면 맨 아래 **레인 전광판**(`.s3-plate`, 칸 너비 = 도착 아치에서 본 레인 너비) — 머리 위에 다 쓰면 옆 레인끼리 겹쳐 %가 가려졌다. 머리 위 이름표는 달리는 중에도 겹치면 한 단씩 위로(지난 단 유지 → 깜박임 없음), HUD(`setTop`) 밑으로는 안 들어감. HUD는 한 줄(제목 | 개표율), 알림·버튼은 HUD 바로 아래. 카메라 `raceCam` 은 출발 아치~도착 아치가 한 화면(아래 전광판 자리 남김), 시상대는 위 1위 띠 자리만큼 아래로(0.19).
+- 3D 개표는 **옆에서 보는 화면: 출발 왼쪽(START_X=-15) → 도착 오른쪽(FINISH_X=15)**, 트랙 길이 30(짧으면 어색함). 값 ÷ 최종 1위 값만큼 x로 나아감. 레인 = 후보 고정(1번이 맨 뒤=화면 위). 레인 전광판은 왼쪽 세로 칸(각 레인 높이에 맞춤). **머리 위 이름표는 짧게(메달 + 번호)**, 이름·표·득표율은 화면 왼쪽 **레인 전광판**(`.s3-plate`, 출발선 왼쪽에 레인마다 한 칸) — 머리 위에 다 쓰면 옆 레인끼리 겹쳐 %가 가려졌다. 머리 위 이름표는 달리는 중에도 겹치면 한 단씩 위로(지난 단 유지 → 깜박임 없음), HUD(`setTop`) 밑으로는 안 들어감. HUD는 한 줄(제목 | 개표율), 알림·버튼은 HUD 바로 아래. 카메라 `raceCam` 은 앞쪽 위에서 비스듬히 출발 아치~도착 아치가 한 화면(왼쪽 전광판 자리 남김), 시상대는 위 1위 띠 자리만큼 아래로(0.19).
 - 2D 레인(막대·달리기)은 남는 화면을 다 쓰고 글자·아이콘이 줄 높이에 맞춰 커진다(`.track` container-type:size, `cqh / var(--lanes)`) — 다 같이 보는 TV용. 와글 쪽 캐릭터·운동장을 고치면 여기에도 옮길지 본다.
 - 개표방송 레인(run·swim·car)은 자기 레인 고정(작품 > 10개일 때만 순위대로), 막대는 0.8초마다만 순서 바꿈 — 비슷한 점수에서 줄이 겹쳐 깜박이지 않게.
 - Firebase SDK가 거부하는 것: 빈 경로 `''`(fb.js가 최상위로 처리), 한 update 안 겹치는 경로, `undefined`, 키의 `. # $ [ ] /`.

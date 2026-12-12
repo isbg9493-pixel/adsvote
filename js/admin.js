@@ -613,6 +613,12 @@ function tabSet() {
     '<div class="card"><h2>🧑‍🏫 교직원 직책</h2><p class="hint">한 줄에 한 명. <code>5-1 담임</code>처럼 반이 들어가면 몰표 보정 때 그 반 표로 함께 세요. 같은 직책이 두 명이면 <code>교과전담 1</code>, <code>교과전담 2</code>처럼 나눠 주세요.</p>' +
       '<textarea id="sLines" rows="8">' + esc(sLines) + '</textarea>' +
       '<div class="row" style="margin-top:8px"><button class="btn main" id="stSave">직책 저장</button></div></div>' +
+    '<div class="card" id="rulesCard"><h2>🛡️ 보안 규칙 <span class="pill" id="rvPill">확인 중…</span></h2>' +
+      '<p class="hint">앱을 고친 뒤 규칙이 바뀌면 Firebase에 다시 게시해야 저장이 돼요. 앱이 직접 게시할 수는 없어서 두 번만 눌러 주세요: ' +
+      '<b>① [규칙 복사]</b> → <b>② [Firebase 규칙 열기]</b> → 규칙 칸을 모두 지우고 붙여넣기 → <b>[게시]</b>.</p>' +
+      '<div class="row"><button class="btn main" id="rCopy">📋 ① 규칙 복사</button>' +
+      '<a class="btn ghost" id="rOpen" target="_blank" rel="noopener" href="' + esc(RULES_URL()) + '">🔥 ② Firebase 규칙 열기 ↗</a>' +
+      '<button class="btn ghost" id="rCheck">🔄 다시 확인</button></div></div>' +
     '<div class="card danger-zone"><h2>⚠️ 전체 초기화</h2><p class="hint">모든 투표·일괄 입력·공개 결과를 지워요(후보·작품·학급·설정은 남아요). 시험 투표를 해 본 뒤, 또는 새 투표를 시작하기 전에 쓰세요.</p>' +
       '<div class="row"><button class="btn danger" id="wipe">모든 투표 지우기</button><button class="btn danger" id="wipeAll">투표 + 후보·작품까지 지우기</button></div></div>';
 
@@ -655,6 +661,9 @@ function tabSet() {
   };
   $('cSave').onclick = saveClasses;
   $('stSave').onclick = saveStaff;
+  $('rCopy').onclick = copyRules;
+  $('rCheck').onclick = checkRules;
+  checkRules();
   $('wipe').onclick = function () { wipe(false); };
   $('wipeAll').onclick = function () { wipe(true); };
 }
@@ -794,6 +803,39 @@ function saveStaff() {
   FB.set('staff', r.map).then(function () { toast('직책 ' + Object.keys(r.map).length + '개를 저장했어요.' + (r.dup.length ? '\n같은 이름은 하나만 남겼어요: ' + r.dup.join(', ') : ''), 4500); tabSet(); },
     function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
 }
+/* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
+ * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
+ * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
+var RULES_VER = 'r20261213';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+function RULES_URL() {
+  var pid = (window.FB && FB.projectId) || '';
+  return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';
+}
+function checkRules() {
+  var pill = $('rvPill'); if (!pill) return;
+  pill.textContent = '확인 중…'; pill.className = 'pill';
+  FB.get('_rv/' + RULES_VER).then(function () {
+    if (!$('rvPill')) return;
+    pill.textContent = '✅ 최신 규칙'; pill.className = 'pill ok';
+  }, function () {
+    if (!$('rvPill')) return;
+    pill.textContent = '⚠️ 다시 게시 필요'; pill.className = 'pill y';
+  });
+}
+function copyRules() {
+  // 같은 사이트의 database.rules.json 을 그대로 가져와 복사(캐시 피하려고 시각을 붙임)
+  fetch('database.rules.json?t=' + Date.now()).then(function (r) {
+    if (!r.ok) throw new Error(r.status); return r.text();
+  }).then(function (txt) {
+    return navigator.clipboard.writeText(txt).then(function () {
+      toast('규칙을 복사했어요. ② [Firebase 규칙 열기]에서 모두 지우고 붙여넣은 뒤 [게시]를 눌러 주세요.', 6000);
+    }, function () {
+      // 클립보드가 막힌 기기: 창에 띄워서 직접 복사
+      openModal('<h2>규칙 복사</h2><p class="hint">아래를 모두 선택해서 복사해 주세요.</p><textarea rows="14" style="width:100%;font-family:monospace;font-size:12px" readonly>' + esc(txt) + '</textarea>', { wide: true });
+    });
+  }).catch(function (e) { toast('규칙 파일을 읽지 못했어요: ' + (e.message || e)); });
+}
+
 function wipe(all) {
   if (!confirm(all ? '모든 투표와 후보·작품을 지울까요? 되돌릴 수 없어요.' : '모든 투표를 지울까요? 되돌릴 수 없어요.')) return;
   if (prompt('정말 지우려면 "초기화"라고 써 주세요.') !== '초기화') return toast('취소했어요.');
