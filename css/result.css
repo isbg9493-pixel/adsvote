@@ -1,0 +1,26 @@
+/* 결과 발표 화면 (result.html) — 교실 TV(16:9) 기준, 글자 크게 */
+.rbody{background:radial-gradient(circle at 50% 0%,#33449a 0%,var(--navy) 60%,#141c40 100%);color:#fff;min-height:100vh}
+.rmain{max-width:1300px;margin:0 auto;padding:4vh 3vw}
+.fx{position:fixed;inset:0;pointer-events:none;z-index:100}
+.wait{min-height:86vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px}
+.wait h1{font-size:clamp(34px,5vw,64px);margin:0}
+.wait p{font-size:clamp(18px,2vw,26px);opacity:.85;margin:0 0 18px}
+.w-ico{font-size:clamp(70px,9vw,120px)}
+.r-tag{display:inline-block;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,.12);font-weight:800;font-size:clamp(15px,1.5vw,20px);margin:0 0 10px}
+.skip{margin-top:10px;color:#fff;border-color:rgba(255,255,255,.3)}
+.cd{min-height:86vh;display:flex;align-items:center;justify-content:center;font-size:clamp(160px,30vw,360px);font-weight:900;color:var(--yellow)}
+.rb{text-align:center}
+.winner{margin:2vh auto 3vh;padding:3vh 3vw;border-radius:32px;background:linear-gradient(180deg,#ffe082,var(--yellow2));color:#3a2800;box-shadow:0 20px 60px rgba(0,0,0,.35);max-width:1000px}
+.trophy{font-size:clamp(60px,8vw,110px)}
+.winner small{font-size:clamp(18px,2vw,26px);font-weight:800}
+.winner h1{font-size:clamp(44px,7vw,96px);margin:4px 0 10px}
+.top-works{display:flex;flex-direction:column;gap:6px}
+.tw{font-size:clamp(20px,2.4vw,32px);font-weight:800}
+.tw b{margin-left:10px;color:#8a3b00}
+.snack{font-size:clamp(18px,2vw,26px);font-weight:800;margin:14px 0 0}
+.list{display:flex;flex-direction:column-reverse;gap:10px;max-width:1000px;margin:0 auto}
+.it{display:grid;grid-template-columns:110px 1fr auto auto;gap:14px;align-items:center;background:rgba(255,255,255,.1);border-radius:18px;padding:14px 20px;font-size:clamp(18px,2vw,28px);text-align:left}
+.it .rk{font-weight:900;color:var(--yellow)}
+.it .c{opacity:.85}
+.it .s{font-weight:900;font-variant-numeric:tabular-nums}
+.hide{visibility:hidden}
