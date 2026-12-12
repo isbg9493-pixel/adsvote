@@ -83,3 +83,28 @@
 /* 영상 창 */
 .pl-nav{display:flex;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap}
 @media (max-width:560px){.tl-r img{width:80px}.h2{font-size:22px}.step button{width:42px;height:42px}}
+/* ── 만능 투표: 질문·그림·번호 카드·설문 보기 ── */
+.q{font-size:22px;font-weight:800;margin:8px auto;max-width:760px;line-height:1.5}
+.h2.q2{font-size:28px;max-width:860px;margin:8px auto 10px;line-height:1.4}
+.wk-d{font-size:15px;color:var(--sub);line-height:1.5;margin:-4px 0 10px;white-space:pre-line}
+.wk-thumb.img{background:#fff}
+.wk-thumb.img img{object-fit:contain;opacity:1}
+.wk-thumb.num{display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--navy2),var(--main))}
+.bignum{font-size:72px;font-weight:900;color:#fff;line-height:1}
+.badge.rk{width:auto;padding:0 12px;border-radius:999px}
+.grid-work.plain{grid-template-columns:1fr;max-width:760px;margin:0 auto;gap:12px}
+.opt{display:flex;align-items:center;gap:14px;flex-wrap:wrap;text-align:left;padding:20px 22px;font-size:22px;background:#fff;border:3px solid transparent;box-shadow:0 4px 14px rgba(31,42,90,.08);border-radius:18px;color:var(--ink)}
+.opt.on{border-color:var(--yellow2);background:#fffaf0}
+.opt-no{width:44px;height:44px;border-radius:50%;background:var(--soft);color:var(--main2);display:flex;align-items:center;justify-content:center;font-weight:900;flex:none}
+.opt.on .opt-no{background:var(--yellow);color:#3a2800}
+.opt-t{flex:1}
+.opt small{flex-basis:100%;padding-left:58px;font-size:15px;color:var(--sub);font-weight:600}
+.opt-ck{font-size:24px}
+.cf.one{grid-template-columns:1fr;max-width:360px;margin:8px auto}
+.cf-num{aspect-ratio:16/9;border-radius:12px;background:linear-gradient(135deg,var(--navy2),var(--main));color:#fff;font-size:56px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.tl-num{width:120px;aspect-ratio:16/9;border-radius:10px;flex:none;background:linear-gradient(135deg,var(--navy2),var(--main));color:#fff;font-size:30px;font-weight:900;display:flex;align-items:center;justify-content:center}
+.pl-img{background:#f4f5fa;border-radius:14px;display:flex;justify-content:center}
+.pl-img img{max-width:100%;max-height:60vh;object-fit:contain}
+.pl-txt{display:flex;justify-content:center;padding:30px;border-radius:14px;background:linear-gradient(135deg,var(--navy2),var(--main))}
+.pl-desc{font-size:17px;line-height:1.6;white-space:pre-line;margin:12px 0 0}
+@media (max-width:560px){.tl-num{width:80px}}

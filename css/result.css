@@ -1,26 +1,104 @@
-/* 결과 발표 화면 (result.html) — 교실 TV(16:9) 기준, 글자 크게 */
+/* 결과 발표 화면 (result.html) — 교실 TV(16:9) 기준, 글자 크게
+   개표방송 연출 4가지: th-bar(방송 막대) · th-run(달리기 트랙) · th-swim(수영 레인) · th-car(자동차 경주) */
 .rbody{background:radial-gradient(circle at 50% 0%,#33449a 0%,var(--navy) 60%,#141c40 100%);color:#fff;min-height:100vh}
-.rmain{max-width:1300px;margin:0 auto;padding:4vh 3vw}
+.rmain{max-width:1400px;margin:0 auto;padding:3vh 3vw}
 .fx{position:fixed;inset:0;pointer-events:none;z-index:100}
-.wait{min-height:86vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px}
+.wait{min-height:88vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px}
 .wait h1{font-size:clamp(34px,5vw,64px);margin:0}
-.wait p{font-size:clamp(18px,2vw,26px);opacity:.85;margin:0 0 18px}
+.wait p{font-size:clamp(18px,2vw,26px);opacity:.85;margin:0 0 6px}
 .w-ico{font-size:clamp(70px,9vw,120px)}
-.r-tag{display:inline-block;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,.12);font-weight:800;font-size:clamp(15px,1.5vw,20px);margin:0 0 10px}
+.r-tag{display:inline-block;padding:8px 18px;border-radius:999px;background:rgba(255,255,255,.12);font-weight:800;font-size:clamp(15px,1.5vw,20px);margin:0 0 6px}
+.r-q{font-size:clamp(20px,2.4vw,32px);font-weight:800;max-width:1000px;margin:4px auto 6px!important;opacity:1!important}
+.th-pick{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin:14px 0 4px}
+.th{padding:14px 20px;font-size:clamp(16px,1.6vw,22px);background:rgba(255,255,255,.1);color:#fff;border:2px solid transparent}
+.th.on{border-color:var(--yellow);background:rgba(255,201,60,.18)}
+.dur-pick{display:flex;gap:8px;align-items:center;justify-content:center;margin:6px 0 18px;font-weight:800;font-size:18px}
+.du{padding:8px 14px;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
+.du.on{background:var(--yellow);color:#3a2800}
 .skip{margin-top:10px;color:#fff;border-color:rgba(255,255,255,.3)}
-.cd{min-height:86vh;display:flex;align-items:center;justify-content:center;font-size:clamp(160px,30vw,360px);font-weight:900;color:var(--yellow)}
+.cd{min-height:88vh;display:flex;align-items:center;justify-content:center;font-size:clamp(160px,30vw,360px);font-weight:900;color:var(--yellow)}
+
+/* ── 개표 화면 공통 ── */
+.live{display:flex;flex-direction:column;gap:1.4vh;min-height:92vh}
+.lv-head{display:flex;align-items:center;gap:14px}
+.lv-badge{background:#e11d2e;color:#fff;font-weight:900;padding:6px 12px;border-radius:8px;font-size:clamp(14px,1.4vw,20px);animation:blink 1.2s infinite}
+@keyframes blink{50%{opacity:.55}}
+.lv-title{font-size:clamp(22px,2.6vw,38px);flex:1}
+.lv-clock{font-variant-numeric:tabular-nums;opacity:.8;font-weight:700;font-size:clamp(14px,1.4vw,20px)}
+.lv-q{margin:0;font-size:clamp(18px,2vw,28px);font-weight:800;opacity:.95}
+.lv-prog{display:flex;align-items:center;gap:14px;font-size:clamp(16px,1.6vw,22px);font-weight:700}
+.lv-prog b{color:var(--yellow);font-size:1.3em;font-variant-numeric:tabular-nums}
+.lv-bar{flex:1;height:12px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;display:block}
+.lv-bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--yellow),#ff7a00);border-radius:99px}
+.track{position:relative;height:calc(var(--lanes) * min(9vh,84px));border-radius:18px;overflow:hidden}
+.lane{position:absolute;left:0;right:0;top:0;height:calc(100% / var(--lanes));display:grid;grid-template-columns:minmax(180px,26%) 1fr minmax(110px,10%);align-items:center;gap:12px;padding:0 14px;transition:transform .6s cubic-bezier(.3,.8,.3,1),opacity .4s}
+.ln-name{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:clamp(15px,1.6vw,24px);white-space:nowrap;overflow:hidden}
+.ln-name>span:not(.ln-rk){overflow:hidden;text-overflow:ellipsis}
+.ln-name small{opacity:.7;font-size:.75em}
+.ln-rk{flex:none;width:1.7em;height:1.7em;border-radius:50%;background:rgba(255,255,255,.15);display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:.85em;align-self:center}
+.lane.lead .ln-rk{background:var(--yellow);color:#3a2800}
+.ln-road{position:relative;height:72%;border-radius:12px;overflow:visible}
+.ln-val{text-align:right;line-height:1.1}
+.ln-val .v{display:block;font-size:clamp(18px,2vw,30px);font-variant-numeric:tabular-nums}
+.ln-val .p{opacity:.75;font-size:clamp(13px,1.2vw,18px);font-variant-numeric:tabular-nums}
+.ticker{display:flex;flex-direction:column;gap:6px;min-height:3.6em;font-size:clamp(16px,1.6vw,24px);font-weight:800}
+.tk{animation:tk .4s ease both;opacity:.85}
+.tk:first-child{opacity:1}
+.tk.hot{color:var(--yellow)}
+@keyframes tk{from{transform:translateX(-20px);opacity:0}}
+.lv-ctl{display:flex;gap:8px;justify-content:flex-end;margin-top:auto}
+.lv-ctl .btn{color:#fff;border-color:rgba(255,255,255,.3)}
+
+/* 📺 방송 막대: 지금 1위 = 가득, 득표율 % 크게 */
+.th-bar .track{background:rgba(0,0,0,.18)}
+.th-bar .lane:nth-child(odd){background:rgba(255,255,255,.03)}
+.th-bar .ln-road{background:rgba(255,255,255,.07)}
+.ln-fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:12px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 70%,#000),var(--c));box-shadow:0 0 18px color-mix(in srgb,var(--c) 55%,transparent);transition:width .25s linear}
+.th-bar .lane.lead .ln-fill{animation:glow 1s infinite alternate}
+@keyframes glow{to{filter:brightness(1.25)}}
+.th-bar .ln-val .p{font-size:clamp(18px,1.8vw,28px);opacity:1;color:var(--yellow);font-weight:900}
+
+/* 레인 공통: 움직이는 아이콘 + 지나간 자국 + 결승선 */
+.lane{--x:0}
+.ln-trail{position:absolute;left:0;top:50%;height:22%;transform:translateY(-50%);width:calc(var(--x) * (100% - 54px) + 20px);border-radius:99px;background:var(--c);opacity:.55}
+.ln-mover{position:absolute;top:50%;left:calc(var(--x) * (100% - 54px));transform:translateY(-50%) scaleX(-1);font-size:clamp(30px,3.6vw,52px);line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))}
+.lane.lead .ln-mover{animation:bob .35s infinite alternate}
+@keyframes bob{to{margin-top:-6px}}
+.th-run .ln-road::after,.th-swim .ln-road::after,.th-car .ln-road::after{content:"";position:absolute;right:0;top:-14%;bottom:-14%;width:14px;background:repeating-conic-gradient(#fff 0 25%,#111 0 50%) 0 0/14px 14px;opacity:.9}
+
+/* 🏃 달리기: 붉은 트랙 + 흰 레인 줄 */
+.th-run .track{background:#b8462f}
+.th-run .lane{border-bottom:3px solid rgba(255,255,255,.75)}
+.th-run .ln-road{background:transparent}
+.th-run .ln-name,.th-run .ln-val{text-shadow:0 2px 4px rgba(0,0,0,.45)}
+
+/* 🏊 수영: 물결 + 레인 로프 */
+.th-swim .track{background:linear-gradient(180deg,#1e8fd6,#0d5fa8);}
+.th-swim .track::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(100deg,rgba(255,255,255,.07) 0 18px,transparent 18px 46px);animation:water 3s linear infinite}
+@keyframes water{to{background-position:92px 0}}
+.th-swim .lane{border-bottom:6px dotted rgba(255,214,10,.85)}
+.th-swim .ln-trail{height:40%;opacity:.35;background:linear-gradient(90deg,transparent,#fff)}
+
+/* 🏎️ 자동차: 아스팔트 + 점선 */
+.th-car .track{background:#3b3f47}
+.th-car .lane{border-bottom:2px dashed rgba(255,255,255,.55)}
+.th-car .ln-trail{height:12%;opacity:.8;background:linear-gradient(90deg,transparent,var(--c))}
+.th-car .lane.lead .ln-mover{animation:vroom .15s infinite alternate}
+@keyframes vroom{to{margin-left:3px}}
+
+/* ── 마지막 화면 ── */
 .rb{text-align:center}
 .winner{margin:2vh auto 3vh;padding:3vh 3vw;border-radius:32px;background:linear-gradient(180deg,#ffe082,var(--yellow2));color:#3a2800;box-shadow:0 20px 60px rgba(0,0,0,.35);max-width:1000px}
 .trophy{font-size:clamp(60px,8vw,110px)}
 .winner small{font-size:clamp(18px,2vw,26px);font-weight:800}
-.winner h1{font-size:clamp(44px,7vw,96px);margin:4px 0 10px}
+.winner h1{font-size:clamp(40px,6.5vw,92px);margin:4px 0 10px;line-height:1.15}
 .top-works{display:flex;flex-direction:column;gap:6px}
 .tw{font-size:clamp(20px,2.4vw,32px);font-weight:800}
 .tw b{margin-left:10px;color:#8a3b00}
 .snack{font-size:clamp(18px,2vw,26px);font-weight:800;margin:14px 0 0}
-.list{display:flex;flex-direction:column-reverse;gap:10px;max-width:1000px;margin:0 auto}
+.list{display:flex;flex-direction:column;gap:10px;max-width:1000px;margin:0 auto}
 .it{display:grid;grid-template-columns:110px 1fr auto auto;gap:14px;align-items:center;background:rgba(255,255,255,.1);border-radius:18px;padding:14px 20px;font-size:clamp(18px,2vw,28px);text-align:left}
 .it .rk{font-weight:900;color:var(--yellow)}
 .it .c{opacity:.85}
 .it .s{font-weight:900;font-variant-numeric:tabular-nums}
-.hide{visibility:hidden}
+.center-row2{display:flex;justify-content:center;margin-top:16px}

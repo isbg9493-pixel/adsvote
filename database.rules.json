@@ -29,17 +29,74 @@
       "open": {
         ".validate": "newData.isBoolean()"
       },
-      "tol": {
-        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
-      },
       "at": {
         ".validate": "newData.isNumber()"
       },
-      "$other": {
-        ".validate": false
-      },
       "keyAt": {
         ".validate": "newData.isNumber()"
+      },
+      "tol": {
+        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
+      },
+      "type": {
+        ".validate": "newData.val() === 'pick' || newData.val() === 'elect' || newData.val() === 'rank' || newData.val() === 'survey'"
+      },
+      "pick": {
+        ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
+      },
+      "rankPts": {
+        ".validate": "newData.isString() && newData.val().length <= 40"
+      },
+      "self": {
+        ".validate": "newData.isBoolean()"
+      },
+      "useW": {
+        ".validate": "newData.isBoolean()"
+      },
+      "secret": {
+        ".validate": "newData.isBoolean()"
+      },
+      "question": {
+        ".validate": "newData.isString() && newData.val().length <= 120"
+      },
+      "prize": {
+        ".validate": "newData.isString() && newData.val().length <= 60"
+      },
+      "$other": {
+        ".validate": false
+      }
+    },
+    "groups": {
+      ".read": "auth != null",
+      ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
+      "$g": {
+        ".validate": "$g.matches(/^g[0-9a-z]{1,12}$/) && newData.hasChildren(['name', 'how', 'o'])",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 20"
+        },
+        "sub": {
+          ".validate": "newData.isString() && newData.val().length <= 40"
+        },
+        "ico": {
+          ".validate": "newData.isString() && newData.val().length <= 12"
+        },
+        "o": {
+          ".validate": "newData.isNumber()"
+        },
+        "how": {
+          ".validate": "newData.val() === 'ind' || newData.val() === 'tally' || newData.val() === 'staff'"
+        },
+        "w": {
+          ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 10"
+        },
+        "cls": {
+          "$c": {
+            ".validate": "$c.matches(/^[1-6]-[0-9]{1,2}$/) && newData.val() === true"
+          }
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "classes": {
@@ -51,7 +108,7 @@
           ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 40"
         },
         "mode": {
-          ".validate": "newData.val() === 'ind' || newData.val() === 'tally'"
+          ".validate": "newData.val() === 'ind' || newData.val() === 'tally' || newData.val() === 'none'"
         },
         "nums": {
           "$num": {
@@ -86,7 +143,7 @@
       ".read": "auth != null",
       ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
       "$w": {
-        ".validate": "$w.matches(/^w[0-9a-z]{2,16}$/) && newData.hasChildren(['no', 'title', 'cls', 'yt'])",
+        ".validate": "$w.matches(/^w[0-9a-z]{2,16}$/) && newData.hasChildren(['no', 'title'])",
         "no": {
           ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 999"
         },
@@ -99,8 +156,14 @@
         "team": {
           ".validate": "newData.isString() && newData.val().length <= 20"
         },
+        "desc": {
+          ".validate": "newData.isString() && newData.val().length <= 200"
+        },
         "yt": {
           ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{11}$/)"
+        },
+        "img": {
+          ".validate": "newData.isString() && newData.val().matches(/^https:\\/\\//) && newData.val().length <= 500"
         },
         "at": {
           ".validate": "newData.isNumber()"
@@ -116,18 +179,27 @@
       "$cls": {
         "$num": {
           ".write": "auth != null && root.child('config/open').val() === true && !data.exists() && newData.exists() && root.child('classes/' + $cls + '/mode').val() === 'ind' && root.child('classes/' + $cls + '/nums/' + $num).exists()",
-          ".validate": "newData.hasChildren(['a', 'b', 'at']) && newData.child('a').isString() && newData.child('a').val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.child('a').val()).exists() && newData.child('b').isString() && newData.child('b').val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.child('b').val()).exists() && newData.child('a').val() !== newData.child('b').val()",
-          "a": {
-            ".validate": "newData.isString()"
-          },
-          "b": {
-            ".validate": "newData.isString()"
-          },
+          ".validate": "newData.hasChildren(['p1', 'at']) && ((root.child('config/pick').val() >= 1) === newData.child('p1').exists()) && ((root.child('config/pick').val() >= 2) === newData.child('p2').exists()) && ((root.child('config/pick').val() >= 3) === newData.child('p3').exists()) && ((root.child('config/pick').val() >= 4) === newData.child('p4').exists()) && ((root.child('config/pick').val() >= 5) === newData.child('p5').exists()) && (!newData.child('p2').exists() || newData.child('p1').val() !== newData.child('p2').val()) && (!newData.child('p3').exists() || newData.child('p1').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p1').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p1').val() !== newData.child('p5').val()) && (!newData.child('p3').exists() || newData.child('p2').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p2').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p2').val() !== newData.child('p5').val()) && (!newData.child('p4').exists() || newData.child('p3').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p3').val() !== newData.child('p5').val()) && (!newData.child('p5').exists() || newData.child('p4').val() !== newData.child('p5').val())",
           "at": {
             ".validate": "newData.isNumber()"
           },
           "$other": {
             ".validate": false
+          },
+          "p1": {
+            ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+          },
+          "p2": {
+            ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+          },
+          "p3": {
+            ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+          },
+          "p4": {
+            ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+          },
+          "p5": {
+            ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
           }
         }
       }
@@ -147,13 +219,7 @@
       ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
       "$sid": {
         ".write": "auth != null && root.child('config/open').val() === true && !data.exists() && newData.exists() && root.child('staff/' + $sid).exists()",
-        ".validate": "newData.hasChildren(['a', 'b', 'at', 'k']) && newData.child('a').isString() && newData.child('a').val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.child('a').val()).exists() && newData.child('b').isString() && newData.child('b').val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.child('b').val()).exists() && newData.child('a').val() !== newData.child('b').val() && root.child('secret/staff').exists() && newData.child('k').val() === root.child('secret/staff').val()",
-        "a": {
-          ".validate": "newData.isString()"
-        },
-        "b": {
-          ".validate": "newData.isString()"
-        },
+        ".validate": "newData.hasChildren(['p1', 'at', 'k']) && ((root.child('config/pick').val() >= 1) === newData.child('p1').exists()) && ((root.child('config/pick').val() >= 2) === newData.child('p2').exists()) && ((root.child('config/pick').val() >= 3) === newData.child('p3').exists()) && ((root.child('config/pick').val() >= 4) === newData.child('p4').exists()) && ((root.child('config/pick').val() >= 5) === newData.child('p5').exists()) && (!newData.child('p2').exists() || newData.child('p1').val() !== newData.child('p2').val()) && (!newData.child('p3').exists() || newData.child('p1').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p1').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p1').val() !== newData.child('p5').val()) && (!newData.child('p3').exists() || newData.child('p2').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p2').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p2').val() !== newData.child('p5').val()) && (!newData.child('p4').exists() || newData.child('p3').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p3').val() !== newData.child('p5').val()) && (!newData.child('p5').exists() || newData.child('p4').val() !== newData.child('p5').val()) && root.child('secret/staff').exists() && newData.child('k').val() === root.child('secret/staff').val()",
         "k": {
           ".validate": "newData.isString()"
         },
@@ -162,6 +228,21 @@
         },
         "$other": {
           ".validate": false
+        },
+        "p1": {
+          ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+        },
+        "p2": {
+          ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+        },
+        "p3": {
+          ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+        },
+        "p4": {
+          ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
+        },
+        "p5": {
+          ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('works/' + newData.val()).exists()"
         }
       }
     },
@@ -202,6 +283,10 @@
         ".write": "auth != null && !data.exists() && root.child('tallies/' + $cls).exists()",
         ".validate": "newData.isNumber()"
       }
+    },
+    "anon": {
+      ".read": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
+      ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()"
     },
     "public": {
       ".read": "auth != null",

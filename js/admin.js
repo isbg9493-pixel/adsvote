@@ -1,20 +1,19 @@
 /**
- * 관리자 화면 (admin.html) — 담당 교사
+ * 관리자 화면 (admin.html) — 만능 투표, 담당 교사
  *
  *  - 로그인: hosts/{내 uid}에 비밀번호를 쓰고 규칙이 secret/pin과 같으면 관리자로 인정(골든벨·크리스마스트리와 같은 방식)
- *  - 처음 들어오면 기본 학급(1-1 … 6-2, 25명)·교직원 직책 목록·설정을 채운다
- *  - 📊 결과 : 참여 현황, 두 기준 순위(단순 득표 / 보정 점수), 반별 보정 표, 결과 공개(result.html), CSV
- *  - 🎬 작품 : 하나씩 추가·여러 개 붙여 넣기·고치기·빼기 (유튜브 일부공개 링크)
- *  - 📋 기록 : 누가 무엇을 골랐는지(실명 투표 확인용), 잘못된 표 지우기
- *  - ⚙️ 설정 : 제목·허용 배수·교직원 코드·학급(학생 수, 개별/일괄)·교직원 직책·전체 초기화
+ *  - 처음 들어오면 기본 학급(1-1 … 6-2, 25명)·투표 대상 3개·교직원 직책·설정을 채운다
+ *    (예전 공익광고 데이터는 그대로 두고 빠진 설정·투표 대상만 채운다)
+ *  - 📊 결과 : 참여 현황, 두 기준 순위(단순 득표 / 설정 점수), 반별 보정 표, 개표방송 공개(result.html), CSV
+ *  - 🎬 후보·작품 : 링크 한꺼번에 읽어오기, 하나씩 추가(유튜브·그림·설명), 고치기·빼기
+ *  - 📋 기록 : 누가 무엇을 골랐는지(비밀투표면 숨김), 잘못된 표 지우기, 실명 기록 지우기(익명화)
+ *  - ⚙️ 설정 : 제목·투표 종류·점수 방식·투표 대상(첫 화면 버튼)·교직원 코드·학급·직책·전체 초기화
  *  - 🔗 주소 : 투표 주소 QR, 결과 페이지 주소
  */
 'use strict';
 
-var A = {
-  tab: 'result', d: {}, offs: [], started: false
-};
-var KEYS = ['config', 'classes', 'staff', 'works', 'votes', 'svotes', 'tallies', 'voted', 'svoted', 'tallied', 'public'];
+var A = { tab: 'result', d: {}, started: false, drafts: [] };
+var KEYS = ['config', 'groups', 'classes', 'staff', 'works', 'votes', 'svotes', 'tallies', 'anon', 'voted', 'svoted', 'tallied', 'public'];
 var main = function () { return $('main'); };
 
 fbReady.then(boot, fbFail);
@@ -44,19 +43,37 @@ function login(msg) {
   setTimeout(function () { if ($('pin')) $('pin').focus(); }, 50);
 }
 
-/* ───────── 시작: 기본값 채우기 → 실시간 구독 ───────── */
+/* ───────── 시작: 기본값·예전 데이터 채우기 → 실시간 구독 ───────── */
 function start() {
   if (A.started) return; A.started = true;
-  Promise.all([FB.get('config'), FB.get('classes'), FB.get('staff')]).then(function (v) {
-    var up = {};
-    if (!v[0]) up.config = { title: '2026 정보통신윤리 공익광고 투표', open: false, tol: DEFAULT_TOL, at: FB.now() };
-    if (!v[1]) { var cs = {}; DEFAULT_CLASSES.forEach(function (c) { cs[c[0]] = classRec(DEFAULT_N, c[1]); }); up.classes = cs; }
-    if (!v[2]) up.staff = staffFromLines(DEFAULT_STAFF, {}).map;
+  Promise.all([FB.get('config'), FB.get('classes'), FB.get('staff'), FB.get('groups')]).then(function (v) {
+    var cfg0 = v[0], cls0 = v[1], st0 = v[2], gr0 = v[3], up = {};
+    if (!cfg0) up.config = { title: '우리 학교 투표', open: false, type: 'pick', pick: 2, self: true, tol: DEFAULT_TOL, at: FB.now() };
+    else {
+      // 예전(공익광고) 설정: 종류·개수가 없으면 '작품 2개 고르기 + 몰표 보정'으로 채움(규칙이 pick을 보고 개수를 확인함)
+      if (!cfg0.type) up['config/type'] = 'pick';
+      if (!cfg0.pick) up['config/pick'] = cfg0.type === 'elect' ? 1 : 2;
+      if (cfg0.self === undefined && (!cfg0.type || cfg0.type === 'pick')) up['config/self'] = true;
+    }
+    var groups = gr0;
+    if (!gr0) {
+      groups = {};
+      DEFAULT_GROUPS.forEach(function (g, i) {
+        var cm = {}; (g.cls || []).forEach(function (c) { cm[c] = true; });
+        var rec = { name: g.name, sub: g.sub, ico: g.ico, how: g.how, w: g.w, o: i }; if (g.how !== 'staff') rec.cls = cm;
+        groups['g' + (i + 1)] = rec;
+      });
+      up.groups = groups;
+    }
+    var modeOf = {};
+    Object.keys(groups).forEach(function (g) { Object.keys(groups[g].cls || {}).forEach(function (c) { modeOf[c] = groups[g].how; }); });
+    if (!cls0) { var cs = {}; DEFAULT_CLASSES.forEach(function (c) { cs[c] = classRec(DEFAULT_N, modeOf[c] || 'none'); }); up.classes = cs; }
+    if (!st0) up.staff = staffFromLines(DEFAULT_STAFF, {}).map;
     return Object.keys(up).length ? FB.update('', up) : null;
   }).then(function () {
-    KEYS.forEach(function (k) { A.offs.push(FB.on(k, function (v) { A.d[k] = v || {}; onData(k); })); });
+    KEYS.forEach(function (k) { FB.on(k, function (v) { A.d[k] = v || {}; onData(k); }); });
     shell();
-  }).catch(function (e) { console.error(e); toast('기본값을 넣지 못했어요: ' + (e.code || e.message)); shell(); });
+  }).catch(function (e) { console.error(e); toast('기본값을 넣지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 6000); shell(); });
 }
 function classRec(n, mode) {
   var nums = {}; for (var i = 1; i <= n; i++) nums[pad2(i)] = true;
@@ -76,34 +93,38 @@ function staffFromLines(lines, old) {
   return { map: map, dup: dup };
 }
 
+function C() { return cfgOf(A.d.config); }
 function shell() {
-  main().innerHTML = '<header class="ahead"><div><b>🗳️ <span id="hTitle"></span></b><small>관리자</small></div>' +
+  main().innerHTML = '<header class="ahead"><div><b><span id="hIco"></span> <span id="hTitle"></span></b><small id="hType">관리자</small></div>' +
     '<button class="open-tg" id="openTg"></button></header>' +
-    '<nav class="tabs">' + [['result', '📊 결과'], ['works', '🎬 작품'], ['log', '📋 투표 기록'], ['set', '⚙️ 설정'], ['addr', '🔗 주소']].map(function (t) {
+    '<nav class="tabs">' + [['result', '📊 결과'], ['works', '🎬 후보·작품'], ['log', '📋 투표 기록'], ['set', '⚙️ 설정'], ['addr', '🔗 주소']].map(function (t) {
       return '<button data-t="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</nav><section id="tab" class="tab"></section>';
   main().querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () { A.tab = b.dataset.t; drawTab(); }; });
   $('openTg').onclick = toggleOpen;
   drawHead(); drawTab();
 }
-function cfg() { return A.d.config || {}; }
 function drawHead() {
   if (!$('hTitle')) return;
-  $('hTitle').textContent = cfg().title || '공익광고 투표';
-  var o = !!cfg().open, b = $('openTg');
-  b.className = 'open-tg ' + (o ? 'on' : 'off');
-  b.innerHTML = o ? '🟢 투표 중 <small>눌러서 닫기</small>' : '🔒 닫힘 <small>눌러서 열기</small>';
+  var c = C();
+  $('hTitle').textContent = c.title; $('hIco').textContent = c.T.ico;
+  $('hType').textContent = '관리자 · ' + c.T.name + (c.type === 'elect' ? '' : ' ' + c.pick + '개') + (c.secret ? ' · 🔒 비밀투표' : '');
+  var tw = main().querySelector('.tabs [data-t=works]'); if (tw) tw.textContent = '🎬 ' + (c.type === 'elect' ? '후보' : c.type === 'survey' ? '보기' : '작품');
+  var b = $('openTg');
+  b.className = 'open-tg ' + (c.open ? 'on' : 'off');
+  b.innerHTML = c.open ? '🟢 투표 중 <small>눌러서 닫기</small>' : '🔒 닫힘 <small>눌러서 열기</small>';
 }
 function toggleOpen() {
-  var o = !cfg().open;
+  var c = C(), o = !c.open;
   if (o) {
     var n = Object.keys(A.d.works || {}).length;
-    if (n < 2) return toast('작품을 2편 이상 넣어야 열 수 있어요.');
-    if (!cfg().keyAt) toast('⚠️ 교직원 코드를 아직 안 정했어요. 교직원 투표·일괄 입력이 안 돼요(⚙️ 설정).', 5000);
+    if (n < Math.max(2, c.pick)) return toast(c.T.opt + '을(를) ' + Math.max(2, c.pick) + '개 이상 넣어야 열 수 있어요.');
+    if (!c.keyAt && hasHow('staff', 'tally')) toast('⚠️ 교직원 코드를 아직 안 정했어요. 교직원 투표·일괄 입력이 안 돼요(⚙️ 설정).', 5000);
   }
   if (!o && !confirm('투표를 닫을까요? 닫으면 아무도 투표할 수 없어요.')) return;
   FB.update('config', { open: o, at: FB.now() }).then(function () { toast(o ? '투표를 열었어요!' : '투표를 닫았어요.'); });
 }
+function hasHow() { var hs = [].slice.call(arguments), g = A.d.groups || {}; return Object.keys(g).some(function (k) { return hs.indexOf(g[k].how) >= 0; }); }
 function onData(k) {
   if (!$('tab')) return;
   if (k === 'config') drawHead();
@@ -115,93 +136,151 @@ function drawTab() {
   main().querySelectorAll('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.t === A.tab); });
   ({ result: tabResult, works: tabWorks, log: tabLog, set: tabSet, addr: tabAddr })[A.tab]();
 }
+function anyVotes() { return Object.keys(A.d.voted || {}).length || Object.keys(A.d.svoted || {}).length || Object.keys(A.d.tallied || {}).length || Object.keys(A.d.anon || {}).length; }
 
 /* ───────── 점수 계산 입력 만들기 ───────── */
+/** 반 → 그 반이 들어 있는 투표 대상의 가중치, 교직원 → 교직원 대상의 가중치 */
+function weights() {
+  var g = A.d.groups || {}, byCls = {}, staffW = 1;
+  Object.keys(g).forEach(function (k) {
+    var w = Number(g[k].w); if (!(w >= 0)) w = 1;
+    if (g[k].how === 'staff') staffW = w;
+    Object.keys(g[k].cls || {}).forEach(function (c) { byCls[c] = w; });
+  });
+  return { byCls: byCls, staff: staffW };
+}
 function compute() {
-  var ballots = [], tallies = [];
+  var c = C(), W = weights(), ballots = [], tallies = [];
+  function wc(cl) { return W.byCls[cl] == null ? 1 : W.byCls[cl]; }
   var votes = A.d.votes || {};
-  Object.keys(votes).forEach(function (c) { Object.keys(votes[c] || {}).forEach(function (n) { var v = votes[c][n]; ballots.push({ cls: c, picks: [v.a, v.b] }); }); });
+  Object.keys(votes).forEach(function (cl) { Object.keys(votes[cl] || {}).forEach(function (n) { var v = votes[cl][n]; ballots.push({ cls: cl, w: wc(cl), picks: picksOf(v), at: v.at }); }); });
+  var an = A.d.anon || {};
+  Object.keys(an).forEach(function (k) { var v = an[k]; ballots.push({ cls: v.c || '', w: v.s ? W.staff : wc(v.c), picks: picksOf(v), at: v.at }); });
   var sv = A.d.svotes || {}, st = A.d.staff || {};
-  Object.keys(sv).forEach(function (s) { ballots.push({ cls: (st[s] && st[s].cls) || '', picks: [sv[s].a, sv[s].b] }); });
+  Object.keys(sv).forEach(function (s) { ballots.push({ cls: (st[s] && st[s].cls) || '', w: W.staff, picks: picksOf(sv[s]), at: sv[s].at }); });
   var tl = A.d.tallies || {};
-  Object.keys(tl).forEach(function (c) { tallies.push({ cls: c, counts: tl[c].counts || {} }); });
-  return calcScores(A.d.works || {}, ballots, tallies, cfg().tol || DEFAULT_TOL);
+  Object.keys(tl).forEach(function (cl) { tallies.push({ cls: cl, w: wc(cl), counts: tl[cl].counts || {}, at: tl[cl].at }); });
+  return calcScores(A.d.works || {}, ballots, tallies, { pick: c.pick, pts: c.pts, self: c.self, tol: c.tol, useW: c.useW });
 }
 function fmt(n) { return Math.round(n * 100) / 100; }
 function pct(x) { return Math.round(x * 1000) / 10 + '%'; }
+function scoreName() {
+  var c = C(), parts = [];
+  if (c.type === 'rank') parts.push('순위 점수');
+  if (c.useW) parts.push('가중치');
+  if (c.self) parts.push('몰표 보정');
+  return parts.length ? '설정 점수 (' + parts.join('·') + ')' : '설정 점수 (= 단순 득표)';
+}
 
 /* ───────── 📊 결과 ───────── */
 function tabResult() {
-  var R = compute(), cls = A.d.classes || {}, works = A.d.works || {};
-  var keys = Object.keys(cls).sort(clsSort);
-  // 참여 현황
-  var part = keys.map(function (c) {
-    var k = cls[c];
-    if (k.mode === 'tally') { var t = (A.d.tallied || {})[c]; return '<div class="pt"><b>' + esc(c) + '</b><span class="pill ' + (t ? 'ok' : 'no') + '">' + (t ? '입력 완료' : '아직') + '</span><small>일괄</small></div>'; }
-    var v = Object.keys((A.d.voted || {})[c] || {}).length, p = k.n ? v / k.n : 0;
-    return '<div class="pt"><b>' + esc(c) + '</b><span>' + v + '/' + k.n + '</span><i class="pbar"><i style="width:' + Math.min(100, p * 100) + '%"></i></i></div>';
+  var c = C(), R = compute(), cls = A.d.classes || {}, works = A.d.works || {}, groups = A.d.groups || {};
+  // 참여 현황: 투표 대상 순서대로
+  var gk = Object.keys(groups).sort(function (a, b) { return (groups[a].o || 0) - (groups[b].o || 0); });
+  var part = gk.map(function (g) {
+    var x = groups[g];
+    if (x.how === 'staff') {
+      var sN = Object.keys(A.d.staff || {}).length, sV = Object.keys(A.d.svoted || {}).length;
+      return '<div class="pgroup"><b>' + esc(x.ico || '') + ' ' + esc(x.name) + '</b><div class="parts"><div class="pt"><b>직책</b><span>' + sV + '/' + sN + '</span><i class="pbar"><i style="width:' + (sN ? Math.min(100, sV / sN * 100) : 0) + '%"></i></i></div></div></div>';
+    }
+    return '<div class="pgroup"><b>' + esc(x.ico || '') + ' ' + esc(x.name) + '</b><div class="parts">' + Object.keys(x.cls || {}).filter(function (k) { return cls[k]; }).sort(clsSort).map(function (k) {
+      if (x.how === 'tally') { var t = (A.d.tallied || {})[k]; return '<div class="pt"><b>' + esc(k) + '</b><span class="pill ' + (t ? 'ok' : 'no') + '">' + (t ? '입력 완료' : '아직') + '</span></div>'; }
+      var v = Object.keys((A.d.voted || {})[k] || {}).length, n = cls[k].n;
+      return '<div class="pt"><b>' + esc(k) + '</b><span>' + v + '/' + n + '</span><i class="pbar"><i style="width:' + Math.min(100, n ? v / n * 100 : 0) + '%"></i></i></div>';
+    }).join('') + '</div></div>';
   }).join('');
-  var sN = Object.keys(A.d.staff || {}).length, sV = Object.keys(A.d.svoted || {}).length;
-  part += '<div class="pt"><b>교직원</b><span>' + sV + '/' + sN + '</span><i class="pbar"><i style="width:' + (sN ? Math.min(100, sV / sN * 100) : 0) + '%"></i></i></div>';
 
-  function rankTable(list, win, label) {
-    if (!list.length) return '<p class="muted">작품이 없어요.</p>';
-    return '<table class="tb"><thead><tr><th>순위</th><th>작품</th><th>반·모둠</th><th class="num">' + label + '</th></tr></thead><tbody>' +
+  function rankTable(list, label) {
+    if (!list.length) return '<p class="muted">아직 ' + esc(c.T.opt) + '이(가) 없어요.</p>';
+    var tot = 0; list.forEach(function (r) { tot += r.score; });
+    return '<table class="tb"><thead><tr><th>순위</th><th>' + esc(c.T.opt) + '</th><th>반·모둠</th><th class="num">' + label + '</th><th class="num">비율</th></tr></thead><tbody>' +
       list.map(function (r) {
         var w = works[r.id] || {}, top = r.rank === 1 && r.score > 0;
-        return '<tr class="' + (top ? 'win' : '') + '"><td>' + (top ? '🏆 ' : '') + r.rank + '</td><td><b>' + r.no + '.</b> ' + esc(r.title) + '</td><td>' + esc(clsName(r.cls)) + (w.team ? ' · ' + esc(w.team) : '') + '</td><td class="num"><b>' + fmt(r.score) + '</b></td></tr>';
+        return '<tr class="' + (top ? 'win' : '') + '"><td>' + (top ? '🏆 ' : '') + r.rank + '</td><td><b>' + esc(optLabel(c.type, r.no)) + '</b> ' + esc(r.title) + '</td><td>' + (r.cls ? esc(clsName(r.cls)) : '-') + (w.team ? ' · ' + esc(w.team) : '') + '</td>' +
+          '<td class="num"><b>' + fmt(r.score) + '</b></td><td class="num muted">' + (tot ? pct(r.score / tot) : '-') + '</td></tr>';
       }).join('') + '</tbody></table>';
   }
-  var rw = R.rawWin.classes.map(clsName).join(', ') || '-', aw = R.adjWin.classes.map(clsName).join(', ') || '-';
-  var same = rw === aw;
-
-  var ct = Object.keys(R.cls).filter(function (c) { return R.cls[c].works > 0 || R.cls[c].own > 0; }).sort(clsSort).map(function (c) {
-    var x = R.cls[c], cut = x.w < 1;
-    return '<tr class="' + (cut ? 'cut' : '') + '"><td>' + esc(clsName(c)) + '</td><td class="num">' + x.works + '</td><td class="num">' + x.total + '</td><td class="num">' + x.own + '</td>' +
+  function winName(win) {
+    if (!win.works.length) return '-';
+    if (win.classes.length && c.type !== 'elect' && c.type !== 'survey') return win.classes.map(clsName).join(', ');
+    return win.works.map(function (r) { return optLabel(c.type, r.no) + ' ' + r.title; }).join(', ');
+  }
+  var rw = winName(R.rawWin), sw = winName(R.scoreWin), same = rw === sw;
+  var showCls = c.self && Object.keys(works).some(function (id) { return works[id].cls; });
+  var ct = showCls ? Object.keys(R.cls).filter(function (k) { return R.cls[k].works > 0 || R.cls[k].own > 0; }).sort(clsSort).map(function (k) {
+    var x = R.cls[k], cut = x.w < 1;
+    return '<tr class="' + (cut ? 'cut' : '') + '"><td>' + esc(clsName(k)) + '</td><td class="num">' + x.works + '</td><td class="num">' + fmt(x.total) + '</td><td class="num">' + fmt(x.own) + '</td>' +
       '<td class="num">' + pct(x.r) + '</td><td class="num">' + pct(x.allow) + '</td><td class="num"><b>' + fmt(x.w) + '</b>' + (cut ? ' ⬇' : '') + '</td></tr>';
-  }).join('');
+  }).join('') : '';
 
   var pub = A.d.public && A.d.public.result;
   $('tab').innerHTML =
-    '<div class="card"><h2>참여 현황 <small class="muted">총 ' + R.totalVotes + '표</small></h2><div class="parts">' + part + '</div></div>' +
-    '<div class="card"><h2>1위 학급</h2><div class="wins">' +
+    '<div class="card"><h2>참여 현황 <small class="muted">총 ' + R.totalVotes + '표</small></h2>' + (part || '<p class="muted">투표 대상이 없어요(⚙️ 설정).</p>') + '</div>' +
+    '<div class="card"><h2>1위' + (c.type === 'elect' ? ' (당선)' : '') + '</h2><div class="wins">' +
       '<div class="wbox"><small>단순 득표</small><b>' + esc(rw) + '</b></div>' +
-      '<div class="wbox adj"><small>보정 점수 (허용 ' + R.tol + '배)</small><b>' + esc(aw) + '</b></div></div>' +
-      (R.totalVotes ? '<p class="hint">' + (same ? '✅ 두 기준의 1위가 같아요.' : '⚠️ 두 기준의 1위가 달라요. 아래 반별 보정 표를 보고 공개할 기준을 골라 주세요.') + ' 같은 점수면 공동 1위예요.</p>' : '') + '</div>' +
+      '<div class="wbox adj"><small>' + esc(scoreName()) + '</small><b>' + esc(sw) + '</b></div></div>' +
+      (R.totalVotes ? '<p class="hint">' + (same ? '✅ 두 기준의 1위가 같아요.' : '⚠️ 두 기준의 1위가 달라요. 아래를 보고 공개할 기준을 골라 주세요.') + ' 같은 점수면 공동 1위예요.</p>' : '') + '</div>' +
     '<div class="two">' +
-      '<div class="card"><h2>단순 득표 순위 <small class="muted">1표 = 1점</small></h2>' + rankTable(R.raw, R.rawWin, '표') + '</div>' +
-      '<div class="card"><h2>보정 점수 순위 <small class="muted">자기 반 몰표 보정</small></h2>' + rankTable(R.adj, R.adjWin, '점수') + '</div>' +
+      '<div class="card"><h2>단순 득표 순위 <small class="muted">1번 고름 = 1표</small></h2>' + rankTable(R.raw, '표') + '</div>' +
+      '<div class="card"><h2>' + esc(scoreName()) + '</h2>' + rankTable(R.score, '점수') + '</div>' +
     '</div>' +
-    '<div class="card"><h2>반별 보정 표</h2>' +
-      '<p class="hint">허용선 = 허용 배수 × (그 반 작품 수 ÷ 전체 작품 수). 자기 반 투표율이 허용선을 넘으면 자기 반 1표 가치 = 허용선 ÷ 투표율. 다른 반에 준 표는 언제나 1점이에요.</p>' +
-      (ct ? '<div class="scroll"><table class="tb"><thead><tr><th>반</th><th class="num">작품 수</th><th class="num">이 반 표</th><th class="num">자기 반 표</th><th class="num">자기 반 투표율</th><th class="num">허용선</th><th class="num">1표 가치</th></tr></thead><tbody>' + ct + '</tbody></table></div>' : '<p class="muted">아직 표가 없어요.</p>') + '</div>' +
-    '<div class="card"><h2>📢 결과 공개</h2>' +
-      '<p class="hint">공개하면 <b>결과 페이지(result.html)</b>에 지금 순위가 사진처럼 저장돼요. 투표를 닫고 공개하는 것을 추천해요.</p>' +
-      '<div class="row pubrow"><label>기준 <select id="pMode"><option value="adj">보정 점수</option><option value="raw">단순 득표</option></select></label>' +
-      '<label>보여 줄 순위 <select id="pTop"><option value="3">3위까지</option><option value="5">5위까지</option><option value="0">전체</option></select></label>' +
-      '<label class="ck"><input type="checkbox" id="pScore" checked> 점수 보이기</label></div>' +
+    (showCls ? '<div class="card"><h2>반별 몰표 보정 표 <small class="muted">허용 ' + c.tol + '배</small></h2>' +
+      '<p class="hint">허용선 = 허용 배수 × (그 반 작품 수 ÷ 전체 작품 수). 자기 반에 준 점수 비율이 허용선을 넘으면 자기 반 1점 가치 = 허용선 ÷ 비율. 다른 반에 준 표는 깎이지 않아요.</p>' +
+      (ct ? '<div class="scroll"><table class="tb"><thead><tr><th>반</th><th class="num">작품 수</th><th class="num">이 반이 준 점수</th><th class="num">자기 반에</th><th class="num">자기 반 비율</th><th class="num">허용선</th><th class="num">1점 가치</th></tr></thead><tbody>' + ct + '</tbody></table></div>' : '<p class="muted">아직 표가 없어요.</p>') + '</div>' : '') +
+    '<div class="card"><h2>📺 개표방송으로 결과 공개</h2>' +
+      '<p class="hint">공개하면 <b>결과 페이지(result.html)</b>에서 표가 들어온 시간 순서대로 개표방송처럼 다시 보여 줘요. 투표를 닫고 공개하는 것을 추천해요.</p>' +
+      '<div class="row pubrow">' +
+        '<label>기준 <select id="pMode"><option value="score">' + esc(scoreName()) + '</option><option value="raw">단순 득표</option></select></label>' +
+        '<label>연출 <select id="pTheme"><option value="bar">📺 방송 막대 레이스</option><option value="run">🏃 달리기 트랙</option><option value="swim">🏊 수영 레인</option><option value="car">🏎️ 자동차 경주</option></select></label>' +
+        '<label>개표 시간 <select id="pDur"><option value="30">30초</option><option value="60" selected>1분</option><option value="90">1분 30초</option><option value="120">2분</option></select></label>' +
+        '<label>마지막 순위표 <select id="pTop"><option value="3">3위까지</option><option value="5">5위까지</option><option value="0">전체</option></select></label>' +
+        '<label class="ck"><input type="checkbox" id="pScore" checked> 점수 보이기</label>' +
+        '<label class="ck"><input type="checkbox" id="pCls"' + (c.type === 'pick' || c.type === 'rank' ? ' checked' : '') + '> 반 이름 보이기</label></div>' +
+      '<p class="hint">결과 화면에서도 연출과 개표 시간을 바꿀 수 있어요.</p>' +
       '<div class="row" style="margin-top:12px"><button class="btn yellow" id="pGo">📢 결과 공개하기</button>' +
       (pub ? '<button class="btn danger" id="pOff">공개 내리기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html')) + '">결과 페이지 열기 ↗</a>' : '') +
       '<button class="btn ghost" id="csv">📥 CSV 내려받기</button></div>' +
-      (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '보정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' : '') + '</div>';
+      (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '설정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' : '') + '</div>';
+  if (pub) { $('pTheme').value = pub.theme || 'bar'; $('pDur').value = String(pub.dur || 60); }
 
-  $('pGo').onclick = function () {
-    var mode = $('pMode').value, top = Number($('pTop').value), list = mode === 'raw' ? R.raw : R.adj, win = mode === 'raw' ? R.rawWin : R.adjWin;
-    if (!R.totalVotes) return toast('아직 표가 없어요.');
-    if (cfg().open && !confirm('투표가 아직 열려 있어요. 그래도 지금 순위로 공개할까요?')) return;
-    var rows = list.filter(function (r) { return !top || r.rank <= top; }).map(function (r) { return { no: r.no, title: r.title, cls: r.cls, score: fmt(r.score), rank: r.rank }; });
-    FB.set('public/result', { title: cfg().title || '공익광고 투표', mode: mode, showScore: $('pScore').checked, rows: rows, winners: win.classes, total: R.totalVotes, at: FB.now() })
-      .then(function () { toast('결과를 공개했어요!'); });
-  };
+  $('pGo').onclick = function () { publish(R); };
   if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.remove('public/result').then(function () { toast('공개를 내렸어요.'); }); };
   $('csv').onclick = function () { downloadCSV(R); };
 }
+/** 결과 공개: 결과 페이지는 투표 원본을 읽지 못하므로, 필요한 것(작품·시간순 사건·마지막 순위)만 사진처럼 저장 */
+function publish(R) {
+  var c = C(), mode = $('pMode').value, top = Number($('pTop').value), list = mode === 'raw' ? R.raw : R.score, win = mode === 'raw' ? R.rawWin : R.scoreWin;
+  if (!R.totalVotes) return toast('아직 표가 없어요.');
+  if (c.open && !confirm('투표가 아직 열려 있어요. 그래도 지금까지의 결과로 공개할까요?')) return;
+  var works = A.d.works || {}, showCls = $('pCls').checked, opts = {};
+  Object.keys(works).forEach(function (id) {
+    var w = works[id], o = { no: w.no, title: w.title };
+    if (showCls && w.cls) o.cls = w.cls;
+    if (w.yt) o.yt = w.yt; else if (w.img) o.img = w.img;
+    opts[id] = o;
+  });
+  // 사건: [처음 표부터 지난 시간(초, 소수 1자리), 작품ID, 그 기준의 값]
+  var t0 = R.events.length ? R.events[0][0] : 0;
+  // 일괄 입력(거수)은 반 단위 '투표함'으로 한꺼번에 열리므로 반 이름을 붙인다(개인 표에는 붙이지 않음 — 비밀 보장)
+  var ev = R.events.map(function (e) { var x = [Math.round((e[0] - t0) / 100) / 10, e[1], mode === 'raw' ? e[2] : e[3]]; if (e[5]) x.push(e[4]); return x; });
+  var rows = list.filter(function (r) { return !top || r.rank <= top; }).map(function (r) { var o = { id: r.id, no: r.no, title: r.title, score: fmt(r.score), rank: r.rank }; if (showCls && r.cls) o.cls = r.cls; return o; });
+  var data = {
+    title: c.title, type: c.type, mode: mode, showScore: $('pScore').checked, showCls: showCls,
+    prize: c.prize || '', question: c.type === 'survey' ? c.question : '',
+    theme: $('pTheme').value, dur: Number($('pDur').value),
+    opts: opts, ev: ev, rows: rows, winners: showCls ? win.classes : [], winWorks: win.works.map(function (r) { return r.id; }),
+    unit: mode === 'raw' || (c.type !== 'rank' && !c.useW && !c.self) ? '표' : '점',
+    total: R.totalVotes, t0: t0, at: FB.now()
+  };
+  FB.set('public/result', data).then(function () { toast('결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 4500); },
+    function (e) { toast('공개하지 못했어요: ' + (e.code || e.message)); });
+}
 function downloadCSV(R) {
-  var works = A.d.works || {};
-  var head = ['작품번호', '제목', '반', '모둠', '단순득표', '자기반표', '다른반표', '보정점수', '단순순위', '보정순위'];
-  var rr = {}, ar = {}; R.raw.forEach(function (r) { rr[r.id] = r.rank; }); R.adj.forEach(function (r) { ar[r.id] = r.rank; });
+  var c = C(), works = A.d.works || {};
+  var head = ['번호', '제목', '반', '모둠', '단순득표', '자기반표', '다른표', '설정점수', '단순순위', '설정순위'];
+  var rr = {}, sr = {}; R.raw.forEach(function (r) { rr[r.id] = r.rank; }); R.score.forEach(function (r) { sr[r.id] = r.rank; });
   var lines = [head].concat(R.rows.slice().sort(function (a, b) { return a.no - b.no; }).map(function (r) {
-    return [r.no, r.title, clsName(r.cls), (works[r.id] || {}).team || '', r.raw, r.own, r.other, r.adj, rr[r.id], ar[r.id]];
+    return [optLabel(c.type, r.no), r.title, r.cls ? clsName(r.cls) : '', (works[r.id] || {}).team || '', r.raw, r.own, r.other, r.score, rr[r.id], sr[r.id]];
   }));
   var csv = '﻿' + lines.map(function (l) { return l.map(function (x) { x = String(x == null ? '' : x); return /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x; }).join(','); }).join('\r\n');
   var a = document.createElement('a');
@@ -209,56 +288,70 @@ function downloadCSV(R) {
   a.download = 'vote-result.csv'; document.body.appendChild(a); a.click(); a.remove();
 }
 
-/* ───────── 🎬 작품 ───────── */
-function clsOptions(sel) {
-  return Object.keys(A.d.classes || {}).sort(clsSort).map(function (c) { return '<option value="' + c + '"' + (c === sel ? ' selected' : '') + '>' + esc(clsName(c)) + '</option>'; }).join('');
-}
-function nextNo() { var m = 0; Object.keys(A.d.works || {}).forEach(function (id) { m = Math.max(m, A.d.works[id].no || 0); }); return m + 1; }
-function anyVotes() { return Object.keys(A.d.voted || {}).length || Object.keys(A.d.svoted || {}).length || Object.keys(A.d.tallied || {}).length; }
-function newId() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
-
-/* 🎬 작품 탭
+/* ───────── 🎬 후보·작품 ─────────
    위: 🔗 링크 한꺼번에 붙여 넣기 → [읽어오기] → 썸네일 카드마다 반·모둠·제목을 채워 [모두 저장]
        (붙여 넣은 목록은 이 기기에 임시 저장 → 새로고침해도 남음. 저장하면 비움)
-   가운데: 하나씩 추가(접어 둠) / 아래: 등록된 작품 목록 */
+   가운데: 하나씩 추가(유튜브·그림·설명 모두 선택) / 아래: 등록된 목록 */
+function clsOptions(sel, none) {
+  return (none ? '<option value="">' + none + '</option>' : '') +
+    Object.keys(A.d.classes || {}).sort(clsSort).map(function (c) { return '<option value="' + c + '"' + (c === sel ? ' selected' : '') + '>' + esc(clsName(c)) + '</option>'; }).join('');
+}
+function needCls() { return C().self; }   // 몰표 보정을 쓰면 반이 꼭 있어야 함
+function nextNo() { var m = 0; Object.keys(A.d.works || {}).forEach(function (id) { m = Math.max(m, A.d.works[id].no || 0); }); return m + 1; }
+function newId() { return 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); }
+function noTaken(no, exceptId) { var w = A.d.works || {}; return Object.keys(w).some(function (id) { return id !== exceptId && w[id].no === no; }); }
+function ytTaken(yt, exceptId) { var w = A.d.works || {}; return !!yt && Object.keys(w).some(function (id) { return id !== exceptId && w[id].yt === yt; }); }
+function lateWarn() { return !anyVotes() || confirm('이미 투표가 시작됐어요. 지금 추가하면 먼저 투표한 사람은 이것을 못 봤어요. 그래도 추가할까요?'); }
+
 function tabWorks() {
+  var c = C(), opt = c.T.opt;
   $('tab').innerHTML =
     '<div class="card"><h2>🔗 영상 링크 한꺼번에 넣기</h2>' +
-      '<p class="hint">유튜브 링크를 한 줄에 하나씩(또는 아무렇게나 섞여 있어도) 붙여 넣고 [읽어오기]를 누르면 썸네일 카드가 생겨요. 썸네일을 눌러 영상을 보고 <b>반·제목</b>을 넣은 뒤 [모두 저장]을 눌러요. 제목은 유튜브 제목으로 미리 채워 볼게요(안 되면 비어 있어요).</p>' +
-      '<textarea id="links" rows="5" placeholder="https://youtu.be/xxxxxxxxxxx&#10;https://youtube.com/shorts/xxxxxxxxxxx&#10;…"></textarea>' +
+      '<p class="hint">유튜브 링크를 한 줄에 하나씩(또는 아무렇게나 섞여 있어도) 붙여 넣고 [읽어오기]를 누르면 썸네일 카드가 생겨요. 썸네일을 눌러 영상을 보고 ' + (needCls() ? '<b>반·제목</b>' : '<b>제목</b>(반은 선택)') + '을 넣은 뒤 [모두 저장]을 눌러요. 제목은 유튜브 제목으로 미리 채워 볼게요(안 되면 비어 있어요).</p>' +
+      '<textarea id="links" rows="4" placeholder="https://youtu.be/xxxxxxxxxxx&#10;https://youtube.com/shorts/xxxxxxxxxxx&#10;…"></textarea>' +
       '<div class="row" style="margin-top:8px"><button class="btn navy" id="readLinks">📥 읽어오기</button><span class="muted" id="draftInfo"></span></div>' +
       '<div id="drafts" class="drafts"></div></div>' +
-    '<details class="card one"><summary><b>＋ 하나씩 추가하기</b></summary>' +
-      '<div class="wform" style="margin-top:12px"><label>작품 번호<input id="fNo" type="number" min="1" max="999"></label>' +
-      '<label class="grow">제목<input id="fTitle" maxlength="40" placeholder="예: 내 비밀번호는 나만!"></label>' +
-      '<label>출품 반<select id="fCls">' + clsOptions(store('av_lastcls') || '4-1') + '</select></label>' +
-      '<label>모둠 <small class="muted">(관리자만 봄)</small><input id="fTeam" maxlength="20" placeholder="예: 3모둠"></label>' +
-      '<label class="full">유튜브 링크 <small class="muted">(일부공개)</small><input id="fYt" placeholder="https://youtu.be/…  또는  https://youtube.com/shorts/…"></label></div>' +
+    '<details class="card one"' + (c.type === 'elect' || c.type === 'survey' || c.type === 'rank' ? ' open' : '') + '><summary><b>＋ ' + esc(opt) + ' 하나씩 추가하기</b> <small class="muted">(영상 없이 이름·설명만, 그림 주소도 돼요)</small></summary>' +
+      '<div class="wform" style="margin-top:12px"><label>번호<input id="fNo" type="number" min="1" max="999"></label>' +
+      '<label class="grow">' + (c.type === 'elect' ? '후보 이름' : c.type === 'survey' ? '보기 (예: 찬성)' : '제목') + '<input id="fTitle" maxlength="40"></label>' +
+      '<label>반<select id="fCls">' + clsOptions(store('av_lastcls') || '', needCls() ? '' : '반 없음') + '</select></label>' +
+      '<label>모둠 <small class="muted">(관리자만)</small><input id="fTeam" maxlength="20"></label>' +
+      '<label class="full">설명 <small class="muted">(선택 · ' + (c.type === 'elect' ? '공약 등' : '한두 줄') + ', 200자)</small><textarea id="fDesc" rows="2" maxlength="200"></textarea></label>' +
+      '<label class="full">유튜브 링크 <small class="muted">(선택)</small><input id="fYt" placeholder="https://youtu.be/…"></label>' +
+      '<label class="full">그림 주소 <small class="muted">(선택 · https://로 시작하는 이미지 주소)</small><input id="fImg" placeholder="https://…/poster.png"></label></div>' +
       '<div class="row"><div id="fPrev" class="fprev"></div><button class="btn main" id="fAdd">＋ 추가</button></div></details>' +
-    '<div class="card"><h2>작품 목록 <small class="muted" id="wCount"></small></h2><div id="wList"></div></div>';
+    '<div class="card"><h2>' + esc(opt) + ' 목록 <small class="muted" id="wCount"></small></h2><div id="wList"></div></div>';
   $('fNo').value = nextNo();
-  $('fYt').oninput = function () { var id = parseYT($('fYt').value); $('fPrev').innerHTML = id ? '<img src="' + ytThumb(id) + '" alt="">' : ($('fYt').value.trim() ? '<span class="err">링크를 알아볼 수 없어요</span>' : ''); };
+  function prev() {
+    var id = parseYT($('fYt').value), img = $('fImg').value.trim();
+    $('fPrev').innerHTML = id ? '<img src="' + ytThumb(id) + '" alt="">' : /^https:\/\//.test(img) ? '<img src="' + esc(img) + '" alt="">' : ($('fYt').value.trim() ? '<span class="err">링크를 알아볼 수 없어요</span>' : '');
+  }
+  $('fYt').oninput = prev; $('fImg').oninput = prev;
   $('fAdd').onclick = function () {
-    var no = Math.floor(Number($('fNo').value)), title = $('fTitle').value.trim(), cls = $('fCls').value, team = $('fTeam').value.trim(), yt = parseYT($('fYt').value);
-    if (!(no >= 1 && no <= 999)) return toast('작품 번호를 1~999로 넣어 주세요.');
-    if (!title) return toast('제목을 넣어 주세요.');
-    if (!yt) return toast('유튜브 링크를 확인해 주세요.');
+    var no = Math.floor(Number($('fNo').value)), title = $('fTitle').value.trim(), cls = $('fCls').value, team = $('fTeam').value.trim(),
+      desc = $('fDesc').value.trim(), ytRaw = $('fYt').value.trim(), yt = parseYT(ytRaw), img = $('fImg').value.trim();
+    if (!(no >= 1 && no <= 999)) return toast('번호를 1~999로 넣어 주세요.');
+    if (!title) return toast('제목(이름)을 넣어 주세요.');
+    if (needCls() && !cls) return toast('몰표 보정을 쓰고 있어서 반을 꼭 골라야 해요.');
+    if (ytRaw && !yt) return toast('유튜브 링크를 확인해 주세요.');
+    if (img && !/^https:\/\//.test(img)) return toast('그림 주소는 https://로 시작해야 해요.');
     if (noTaken(no)) return toast(no + '번은 이미 있어요.');
     if (ytTaken(yt)) return toast('이미 등록된 영상이에요.');
-    if (anyVotes() && !confirm('이미 투표가 시작됐어요. 지금 작품을 추가하면 먼저 투표한 사람은 이 작품을 못 봤어요. 그래도 추가할까요?')) return;
-    var rec = { no: no, title: title, cls: cls, yt: yt, at: FB.now() }; if (team) rec.team = team;
+    if (!lateWarn()) return;
+    var rec = { no: no, title: title.slice(0, 40), at: FB.now() };
+    if (cls) rec.cls = cls; if (team) rec.team = team; if (desc) rec.desc = desc.slice(0, 200); if (yt) rec.yt = yt; else if (img) rec.img = img;
     store('av_lastcls', cls);
     FB.set('works/' + newId(), rec).then(function () {
-      toast('추가했어요!'); $('fTitle').value = ''; $('fTeam').value = ''; $('fYt').value = ''; $('fPrev').innerHTML = ''; $('fNo').value = nextNo(); $('fTitle').focus();
-    }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
+      toast('추가했어요!');
+      ['fTitle', 'fTeam', 'fYt', 'fImg', 'fDesc'].forEach(function (k) { $(k).value = ''; });
+      $('fPrev').innerHTML = ''; $('fNo').value = nextNo(); $('fTitle').focus();
+    }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)'); });
   };
   $('readLinks').onclick = readLinks;
   A.drafts = store('av_drafts') || [];
   drawDrafts();
   drawWorkList();
 }
-function noTaken(no, exceptId) { var w = A.d.works || {}; return Object.keys(w).some(function (id) { return id !== exceptId && w[id].no === no; }); }
-function ytTaken(yt) { var w = A.d.works || {}; return Object.keys(w).some(function (id) { return w[id].yt === yt; }); }
 
 /** 붙여 넣은 글에서 유튜브 영상 ID를 모두 찾는다 (줄바꿈·쉼표·공백 상관없이, 순서 유지, 중복 제거) */
 function idsFromText(text) {
@@ -267,7 +360,6 @@ function idsFromText(text) {
   return out;
 }
 function saveDrafts() { store('av_drafts', A.drafts.length ? A.drafts : null); }
-
 function readLinks() {
   var ids = idsFromText($('links').value);
   if (!ids.length) return toast('유튜브 링크를 찾지 못했어요.');
@@ -298,6 +390,7 @@ function fetchTitle(yt) {
       if (inp && !inp.value) inp.value = d.title;
     }).catch(function () {});
 }
+function draftOk(d) { return (!needCls() || (d.cls && (A.d.classes || {})[d.cls])) && String(d.title || '').trim(); }
 function drawDrafts() {
   if (!$('drafts')) return;
   var ds = A.drafts || [];
@@ -306,40 +399,41 @@ function drawDrafts() {
   var start = nextNo();
   $('drafts').innerHTML = '<div class="dgrid">' + ds.map(function (d, i) {
     return '<div class="dr" data-yt="' + d.yt + '"><button class="dthumb" data-play="' + d.yt + '"><img src="' + ytThumb(d.yt) + '" alt=""><span class="dplay">▶</span><span class="dno">' + (start + i) + '번</span></button>' +
-      '<div class="dfields"><select class="dCls"><option value="">반 고르기</option>' + clsOptions(d.cls) + '</select>' +
+      '<div class="dfields"><select class="dCls">' + clsOptions(d.cls, needCls() ? '반 고르기' : '반 없음') + '</select>' +
       '<input class="dTeam" maxlength="20" placeholder="모둠 (선택)" value="' + esc(d.team) + '">' +
       '<input class="dTitle" maxlength="40" placeholder="제목" value="' + esc(d.title) + '">' +
       '<div class="row dbtns"><button class="btn sm ghost dUp" title="앞으로"' + (i ? '' : ' disabled') + '>▲</button><button class="btn sm ghost dDown" title="뒤로"' + (i < ds.length - 1 ? '' : ' disabled') + '>▼</button><button class="btn sm danger dDel">빼기</button></div></div></div>';
   }).join('') + '</div>' +
   '<div class="row" style="margin-top:12px"><button class="btn main big" id="saveDrafts">💾 모두 저장 (' + ds.length + '편)</button><button class="btn ghost" id="clearDrafts">목록 비우기</button>' +
-  '<span class="hint">작품 번호는 카드 순서대로 ' + start + '번부터 매겨져요. ▲▼로 순서를 바꿀 수 있어요.</span></div>';
+  '<span class="hint">번호는 카드 순서대로 ' + start + '번부터 매겨져요. ▲▼로 순서를 바꿀 수 있어요.</span></div>';
   // 입력하면 바로 임시 저장(다시 그리지 않음 → 입력 중 커서가 튀지 않게)
   $('drafts').querySelectorAll('.dr').forEach(function (el, i) {
     var d = ds[i];
-    el.querySelector('.dCls').onchange = function (e) { d.cls = e.target.value; el.classList.toggle('need', !d.cls || !d.title.trim()); saveDrafts(); };
+    el.querySelector('.dCls').onchange = function (e) { d.cls = e.target.value; el.classList.toggle('need', !draftOk(d)); saveDrafts(); };
     el.querySelector('.dTeam').oninput = function (e) { d.team = e.target.value; saveDrafts(); };
-    el.querySelector('.dTitle').oninput = function (e) { d.title = e.target.value; el.classList.toggle('need', !d.cls || !d.title.trim()); saveDrafts(); };
+    el.querySelector('.dTitle').oninput = function (e) { d.title = e.target.value; el.classList.toggle('need', !draftOk(d)); saveDrafts(); };
     el.querySelector('.dUp').onclick = function () { ds.splice(i - 1, 0, ds.splice(i, 1)[0]); saveDrafts(); drawDrafts(); };
     el.querySelector('.dDown').onclick = function () { ds.splice(i + 1, 0, ds.splice(i, 1)[0]); saveDrafts(); drawDrafts(); };
     el.querySelector('.dDel').onclick = function () { ds.splice(i, 1); saveDrafts(); drawDrafts(); };
     el.querySelector('[data-play]').onclick = function () { openModal('<h3>' + (start + i) + '번 미리 보기</h3><div class="vbox"><iframe src="' + ytEmbed(d.yt, true) + '" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>', { wide: true }); };
   });
   $('saveDrafts').onclick = saveAllDrafts;
-  $('clearDrafts').onclick = function () { if (confirm('읽어온 목록을 비울까요? (저장한 작품은 그대로예요)')) { A.drafts = []; saveDrafts(); drawDrafts(); } };
+  $('clearDrafts').onclick = function () { if (confirm('읽어온 목록을 비울까요? (저장한 것은 그대로예요)')) { A.drafts = []; saveDrafts(); drawDrafts(); } };
 }
 function saveAllDrafts() {
-  var ds = A.drafts || [], bad = [];
+  var ds = A.drafts || [], bad = 0;
   ds.forEach(function (d, i) {
-    var ok = d.cls && (A.d.classes || {})[d.cls] && d.title.trim();
-    var el = $('drafts').querySelectorAll('.dr')[i]; if (el) el.classList.toggle('need', !ok);
-    if (!ok) bad.push(i + 1);
+    var ok = draftOk(d), el = $('drafts').querySelectorAll('.dr')[i];
+    if (el) el.classList.toggle('need', !ok);
+    if (!ok) bad++;
   });
-  if (bad.length) return toast(bad.length + '편에 반이나 제목이 비어 있어요. 빨간 카드를 채워 주세요.', 4000);
-  if (anyVotes() && !confirm('이미 투표가 시작됐어요. 지금 작품을 추가하면 먼저 투표한 사람은 이 작품을 못 봤어요. 그래도 추가할까요?')) return;
+  if (bad) return toast(bad + '편에 ' + (needCls() ? '반이나 제목' : '제목') + '이 비어 있어요. 빨간 카드를 채워 주세요.', 4000);
+  if (!lateWarn()) return;
   var up = {}, no = nextNo(), t = FB.now();
   ds.forEach(function (d, i) {
     if (ytTaken(d.yt)) return;   // 그 사이 다른 기기에서 등록됐으면 건너뜀
-    var rec = { no: no++, title: d.title.trim().slice(0, 40), cls: d.cls, yt: d.yt, at: t + i };
+    var rec = { no: no++, title: d.title.trim().slice(0, 40), yt: d.yt, at: t + i };
+    if (d.cls) rec.cls = d.cls;
     var team = String(d.team || '').trim().slice(0, 20); if (team) rec.team = team;
     up['works/' + newId() + i] = rec;
   });
@@ -350,83 +444,102 @@ function saveAllDrafts() {
     A.drafts = []; saveDrafts(); drawDrafts(); toast(n + '편을 저장했어요!');
   }, function (e) { $('saveDrafts').disabled = false; toast('저장하지 못했어요: ' + (e.code || e.message)); });
 }
+function thumbOf(x) { return x.yt ? '<img src="' + ytThumb(x.yt) + '" alt="">' : x.img ? '<img src="' + esc(x.img) + '" alt="">' : '<div class="wl-num">' + x.no + '</div>'; }
 function drawWorkList() {
   if (!$('wList')) return;
-  var w = A.d.works || {}, ids = Object.keys(w).sort(function (a, b) { return w[a].no - w[b].no; });
-  $('wCount').textContent = ids.length + '편';
-  var per = {}; ids.forEach(function (id) { per[w[id].cls] = (per[w[id].cls] || 0) + 1; });
-  $('wList').innerHTML = (ids.length ? '<p class="hint">반별: ' + Object.keys(per).sort(clsSort).map(function (c) { return esc(c) + ' ' + per[c] + '편'; }).join(' · ') + '</p>' : '<p class="muted">아직 작품이 없어요.</p>') +
+  var c = C(), w = A.d.works || {}, ids = Object.keys(w).sort(function (a, b) { return w[a].no - w[b].no; });
+  $('wCount').textContent = ids.length + '개';
+  var per = {}; ids.forEach(function (id) { var k = w[id].cls || '반 없음'; per[k] = (per[k] || 0) + 1; });
+  $('wList').innerHTML = (ids.length ? '<p class="hint">반별: ' + Object.keys(per).sort().map(function (k) { return esc(k) + ' ' + per[k] + '개'; }).join(' · ') + '</p>' : '<p class="muted">아직 없어요.</p>') +
     '<div class="wl">' + ids.map(function (id) {
       var x = w[id];
-      return '<div class="wl-r"><img src="' + ytThumb(x.yt) + '" alt="" data-v="' + id + '"><div class="wl-t"><b>' + x.no + '. ' + esc(x.title) + '</b><span>' + esc(clsName(x.cls)) + (x.team ? ' · ' + esc(x.team) : '') + '</span></div>' +
-        '<button class="btn sm ghost" data-v="' + id + '">▶</button><button class="btn sm ghost" data-e="' + id + '">고치기</button><button class="btn sm danger" data-d="' + id + '">빼기</button></div>';
+      return '<div class="wl-r"><div class="wl-pic" data-v="' + id + '">' + thumbOf(x) + '</div><div class="wl-t"><b>' + esc(optLabel(c.type, x.no)) + ' · ' + esc(x.title) + '</b><span>' + (x.cls ? esc(clsName(x.cls)) : '반 없음') + (x.team ? ' · ' + esc(x.team) : '') + (x.desc ? ' · ' + esc(x.desc.slice(0, 40)) : '') + '</span></div>' +
+        '<button class="btn sm ghost" data-v="' + id + '">보기</button><button class="btn sm ghost" data-e="' + id + '">고치기</button><button class="btn sm danger" data-d="' + id + '">빼기</button></div>';
     }).join('') + '</div>';
-  $('wList').querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { var x = w[b.dataset.v]; openModal('<h3>' + x.no + '. ' + esc(x.title) + '</h3><div class="vbox"><iframe src="' + ytEmbed(x.yt, true) + '" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>', { wide: true }); }; });
+  $('wList').querySelectorAll('[data-v]').forEach(function (b) {
+    b.onclick = function () {
+      var x = w[b.dataset.v];
+      var body = x.yt ? '<div class="vbox"><iframe src="' + ytEmbed(x.yt, true) + '" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>' : x.img ? '<img src="' + esc(x.img) + '" alt="" style="max-width:100%">' : '';
+      openModal('<h3>' + esc(optLabel(c.type, x.no)) + ' · ' + esc(x.title) + '</h3>' + body + (x.desc ? '<p style="white-space:pre-line">' + esc(x.desc) + '</p>' : ''), { wide: true });
+    };
+  });
   $('wList').querySelectorAll('[data-e]').forEach(function (b) { b.onclick = function () { editWork(b.dataset.e); }; });
   $('wList').querySelectorAll('[data-d]').forEach(function (b) {
     b.onclick = function () {
-      var x = w[b.dataset.d];
-      var used = usedWork(b.dataset.d);
-      if (used) return toast('이 작품에 이미 ' + used + '표가 있어요. 📋 투표 기록에서 그 표들을 먼저 지워야 뺄 수 있어요.', 5000);
+      var x = w[b.dataset.d], used = usedWork(b.dataset.d);
+      if (used) return toast('이미 ' + used + '표가 있어요. 📋 투표 기록에서 그 표들을 먼저 지워야 뺄 수 있어요.', 5000);
       if (confirm(x.no + '번 "' + x.title + '"을(를) 뺄까요?')) FB.remove('works/' + b.dataset.d).then(function () { toast('뺐어요.'); });
     };
   });
 }
-/** 이 작품을 고른 표 수 (빼기 전에 확인) */
+/** 이것을 고른 표 수 (빼기 전에 확인) */
 function usedWork(id) {
   var n = 0, v = A.d.votes || {};
-  Object.keys(v).forEach(function (c) { Object.keys(v[c] || {}).forEach(function (k) { if (v[c][k].a === id || v[c][k].b === id) n++; }); });
-  var s = A.d.svotes || {}; Object.keys(s).forEach(function (k) { if (s[k].a === id || s[k].b === id) n++; });
+  Object.keys(v).forEach(function (c) { Object.keys(v[c] || {}).forEach(function (k) { if (picksOf(v[c][k]).indexOf(id) >= 0) n++; }); });
+  [A.d.svotes || {}, A.d.anon || {}].forEach(function (s) { Object.keys(s).forEach(function (k) { if (picksOf(s[k]).indexOf(id) >= 0) n++; }); });
   var t = A.d.tallies || {}; Object.keys(t).forEach(function (c) { n += Number(((t[c] || {}).counts || {})[id]) || 0; });
   return n;
 }
 function editWork(id) {
   var x = A.d.works[id];
-  var m = openModal('<h3>작품 고치기</h3><div class="wform">' +
-    '<label>작품 번호<input id="eNo" type="number" min="1" max="999" value="' + x.no + '"></label>' +
+  var m = openModal('<h3>고치기</h3><div class="wform">' +
+    '<label>번호<input id="eNo" type="number" min="1" max="999" value="' + x.no + '"></label>' +
     '<label class="grow">제목<input id="eTitle" maxlength="40" value="' + esc(x.title) + '"></label>' +
-    '<label>출품 반<select id="eCls">' + clsOptions(x.cls) + '</select></label>' +
+    '<label>반<select id="eCls">' + clsOptions(x.cls || '', needCls() ? '' : '반 없음') + '</select></label>' +
     '<label>모둠<input id="eTeam" maxlength="20" value="' + esc(x.team || '') + '"></label>' +
-    '<label class="full">유튜브 링크<input id="eYt" value="https://youtu.be/' + esc(x.yt) + '"></label></div>' +
-    (usedWork(id) ? '<p class="hint">⚠️ 이미 표가 있는 작품이에요. 반을 바꾸면 보정 점수가 바뀌어요.</p>' : '') +
+    '<label class="full">설명<textarea id="eDesc" rows="2" maxlength="200">' + esc(x.desc || '') + '</textarea></label>' +
+    '<label class="full">유튜브 링크<input id="eYt" value="' + (x.yt ? 'https://youtu.be/' + esc(x.yt) : '') + '"></label>' +
+    '<label class="full">그림 주소<input id="eImg" value="' + esc(x.img || '') + '"></label></div>' +
+    (usedWork(id) ? '<p class="hint">⚠️ 이미 표가 있어요. 반을 바꾸면 보정 점수가 바뀌어요.</p>' : '') +
     '<div class="row" style="justify-content:flex-end"><button class="btn main" id="eSave">저장</button></div>');
   $('eSave').onclick = function () {
-    var no = Math.floor(Number($('eNo').value)), title = $('eTitle').value.trim(), yt = parseYT($('eYt').value), team = $('eTeam').value.trim();
-    if (!(no >= 1 && no <= 999)) return toast('작품 번호를 1~999로 넣어 주세요.');
+    var no = Math.floor(Number($('eNo').value)), title = $('eTitle').value.trim(), ytRaw = $('eYt').value.trim(), yt = parseYT(ytRaw),
+      img = $('eImg').value.trim(), team = $('eTeam').value.trim(), desc = $('eDesc').value.trim(), cls = $('eCls').value;
+    if (!(no >= 1 && no <= 999)) return toast('번호를 1~999로 넣어 주세요.');
     if (noTaken(no, id)) return toast(no + '번은 이미 있어요.');
-    if (!title || !yt) return toast('제목과 유튜브 링크를 확인해 주세요.');
-    var rec = { no: no, title: title, cls: $('eCls').value, yt: yt, at: x.at || FB.now() }; if (team) rec.team = team;
+    if (!title) return toast('제목을 넣어 주세요.');
+    if (ytRaw && !yt) return toast('유튜브 링크를 확인해 주세요.');
+    if (img && !/^https:\/\//.test(img)) return toast('그림 주소는 https://로 시작해야 해요.');
+    if (ytTaken(yt, id)) return toast('이미 등록된 영상이에요.');
+    if (needCls() && !cls) return toast('반을 골라 주세요.');
+    var rec = { no: no, title: title, at: x.at || FB.now() };
+    if (cls) rec.cls = cls; if (team) rec.team = team; if (desc) rec.desc = desc.slice(0, 200); if (yt) rec.yt = yt; else if (img) rec.img = img;
     FB.set('works/' + id, rec).then(function () { m.close(); toast('고쳤어요.'); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
   };
 }
 
 /* ───────── 📋 투표 기록 ───────── */
-function wLabel(id) { var w = (A.d.works || {})[id]; return w ? w.no + '번' : '<span class="err">없는 작품</span>'; }
+function wLabel(id) { var w = (A.d.works || {})[id]; return w ? w.no + '번' : '<span class="err">없음</span>'; }
+function pickTxt(v) { return picksOf(v).map(function (id, i) { return (C().type === 'rank' ? (i + 1) + '위 ' : '') + wLabel(id); }).join(', '); }
 function tm(t) { var d = new Date(t || 0); return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()); }
 function tabLog() {
-  var v = A.d.votes || {}, cls = A.d.classes || {}, st = A.d.staff || {}, sv = A.d.svotes || {}, tl = A.d.tallies || {};
-  var cs = Object.keys(cls).filter(function (c) { return cls[c].mode === 'ind'; }).sort(clsSort);
-  var html = '<div class="card"><h2>학생 투표</h2><p class="hint">잘못 투표한 번호(다른 친구 번호로 투표 등)는 [지우기]하면 그 번호로 다시 투표할 수 있어요.</p>' +
-    cs.map(function (c) {
-      var vs = v[c] || {}, ks = Object.keys(vs).sort();
-      return '<details class="lg"' + (ks.length ? '' : '') + '><summary><b>' + esc(clsName(c)) + '</b> <span class="pill">' + ks.length + '/' + cls[c].n + '</span></summary>' +
-        (ks.length ? '<table class="tb"><thead><tr><th>번호</th><th>고른 작품</th><th>시간</th><th></th></tr></thead><tbody>' + ks.map(function (k) {
-          return '<tr><td>' + Number(k) + '번</td><td>' + wLabel(vs[k].a) + ', ' + wLabel(vs[k].b) + '</td><td class="muted">' + tm(vs[k].at) + '</td><td class="num"><button class="btn sm danger" data-dv="' + c + '/' + k + '">지우기</button></td></tr>';
-        }).join('') + '</tbody></table>' : '<p class="muted">아직 없어요.</p>') + '</details>';
+  var c = C(), v = A.d.votes || {}, cls = A.d.classes || {}, st = A.d.staff || {}, sv = A.d.svotes || {}, tl = A.d.tallies || {}, an = A.d.anon || {};
+  var sec = c.secret;
+  var cs = Object.keys(cls).filter(function (k) { return cls[k].mode === 'ind'; }).sort(clsSort);
+  var nAnon = Object.keys(an).length;
+  var html = (sec ? '<div class="card secret"><h2>🔒 비밀투표</h2><p class="hint">누가 무엇을 골랐는지 이 화면에 보이지 않아요. 다만 Firebase 데이터에는 번호와 함께 남아 있어요. 투표를 닫은 뒤 [실명 기록 지우기]를 누르면 반·시간만 남기고 번호(직책)와 고른 것의 연결을 지워요(결과·개표방송은 그대로).</p>' +
+      '<div class="row"><button class="btn navy" id="anonGo"' + (c.open ? ' disabled' : '') + '>🧹 실명 기록 지우기</button>' + (c.open ? '<span class="muted">투표를 닫아야 할 수 있어요</span>' : '') + (nAnon ? '<span class="pill">익명 표 ' + nAnon + '개</span>' : '') + '</div></div>' : '') +
+    '<div class="card"><h2>학생 투표</h2><p class="hint">잘못 투표한 번호(다른 친구 번호로 투표 등)는 [지우기]하면 그 번호로 다시 투표할 수 있어요.</p>' +
+    cs.map(function (k) {
+      var vs = v[k] || {}, ks = Object.keys(vs).sort(), done = Object.keys((A.d.voted || {})[k] || {}).length;
+      return '<details class="lg"><summary><b>' + esc(clsName(k)) + '</b> <span class="pill">' + done + '/' + cls[k].n + '</span></summary>' +
+        (ks.length ? '<table class="tb"><thead><tr><th>번호</th><th>고른 것</th><th>시간</th><th></th></tr></thead><tbody>' + ks.map(function (n) {
+          return '<tr><td>' + Number(n) + '번</td><td>' + (sec ? '🔒' : pickTxt(vs[n])) + '</td><td class="muted">' + tm(vs[n].at) + '</td><td class="num"><button class="btn sm danger" data-dv="' + k + '/' + n + '">지우기</button></td></tr>';
+        }).join('') + '</tbody></table>' : '<p class="muted">' + (done ? '실명 기록을 지웠어요(투표 ' + done + '명).' : '아직 없어요.') + '</p>') + '</details>';
     }).join('') + '</div>';
   var sk = Object.keys(sv).sort(function (a, b) { return ((st[a] || {}).o || 0) - ((st[b] || {}).o || 0); });
-  html += '<div class="card"><h2>교직원 투표 <span class="pill">' + sk.length + '/' + Object.keys(st).length + '</span></h2>' +
-    (sk.length ? '<table class="tb"><thead><tr><th>직책</th><th>고른 작품</th><th>시간</th><th></th></tr></thead><tbody>' + sk.map(function (k) {
-      return '<tr><td>' + esc((st[k] || {}).r || '(지운 직책)') + '</td><td>' + wLabel(sv[k].a) + ', ' + wLabel(sv[k].b) + '</td><td class="muted">' + tm(sv[k].at) + '</td><td class="num"><button class="btn sm danger" data-ds="' + k + '">지우기</button></td></tr>';
+  html += '<div class="card"><h2>교직원 투표 <span class="pill">' + Object.keys(A.d.svoted || {}).length + '/' + Object.keys(st).length + '</span></h2>' +
+    (sk.length ? '<table class="tb"><thead><tr><th>직책</th><th>고른 것</th><th>시간</th><th></th></tr></thead><tbody>' + sk.map(function (k) {
+      return '<tr><td>' + esc((st[k] || {}).r || '(지운 직책)') + '</td><td>' + (sec ? '🔒' : pickTxt(sv[k])) + '</td><td class="muted">' + tm(sv[k].at) + '</td><td class="num"><button class="btn sm danger" data-ds="' + k + '">지우기</button></td></tr>';
     }).join('') + '</tbody></table>' : '<p class="muted">아직 없어요.</p>') + '</div>';
   var tk = Object.keys(tl).sort(clsSort);
   html += '<div class="card"><h2>학급 일괄 입력</h2>' +
-    (tk.length ? tk.map(function (c) {
-      var cnt = tl[c].counts || {}, sum = 0, n = (cls[c] || {}).n || 0;
+    (tk.length ? tk.map(function (k) {
+      var cnt = tl[k].counts || {}, sum = 0, n = (cls[k] || {}).n || 0, max = n * (c.type === 'rank' ? 1 : c.pick);
       var items = Object.keys(cnt).filter(function (id) { return cnt[id] > 0; }).sort(function (a, b) { return ((A.d.works || {})[a] || {}).no - ((A.d.works || {})[b] || {}).no; })
         .map(function (id) { sum += cnt[id]; return wLabel(id) + ' ' + cnt[id] + '표'; });
-      return '<div class="tl-log"><b>' + esc(clsName(c)) + '</b> <span class="pill ' + (sum > n * 2 ? 'no' : '') + '">합계 ' + sum + ' / 최대 ' + (n * 2) + '</span> <span class="muted">' + tm(tl[c].at) + '</span>' +
-        '<button class="btn sm danger" data-dt="' + c + '">지우기</button><p>' + (items.join(' · ') || '-') + '</p></div>';
+      return '<div class="tl-log"><b>' + esc(clsName(k)) + '</b> <span class="pill ' + (sum > max ? 'no' : '') + '">합계 ' + sum + ' / 최대 ' + max + '</span> <span class="muted">' + tm(tl[k].at) + '</span>' +
+        '<button class="btn sm danger" data-dt="' + k + '">지우기</button><p>' + (items.join(' · ') || '-') + '</p></div>';
     }).join('') : '<p class="muted">아직 없어요.</p>') + '</div>';
   $('tab').innerHTML = html;
   // 펼쳐 둔 반은 다시 그려도 펼친 채로
@@ -437,44 +550,95 @@ function tabLog() {
   $('tab').querySelectorAll('[data-dv]').forEach(function (b) { b.onclick = function () { var p = b.dataset.dv.split('/'); delVote('votes/' + b.dataset.dv, 'voted/' + b.dataset.dv, clsName(p[0]) + ' ' + Number(p[1]) + '번'); }; });
   $('tab').querySelectorAll('[data-ds]').forEach(function (b) { b.onclick = function () { delVote('svotes/' + b.dataset.ds, 'svoted/' + b.dataset.ds, ((A.d.staff || {})[b.dataset.ds] || {}).r || '교직원'); }; });
   $('tab').querySelectorAll('[data-dt]').forEach(function (b) { b.onclick = function () { delVote('tallies/' + b.dataset.dt, 'tallied/' + b.dataset.dt, clsName(b.dataset.dt) + ' 일괄 입력'); }; });
+  if ($('anonGo')) $('anonGo').onclick = anonymize;
 }
 function delVote(path, flag, label) {
   if (!confirm(label + ' 투표를 지울까요? 지우면 다시 투표할 수 있어요.')) return;
   var up = {}; up[path] = null; up[flag] = null;
   FB.update('', up).then(function () { toast('지웠어요.'); }, function (e) { toast('지우지 못했어요: ' + (e.code || e.message)); });
 }
+/** 실명 기록 지우기: votes·svotes → anon/{무작위}로 옮기며 번호·직책을 뺀다(반·교직원 여부·시간·고른 것만 남김).
+    voted·svoted(✓ 표시)는 남겨서 다시 투표하지 못하게 한다. 섞어서 넣어 키 순서로도 알 수 없게. */
+function anonymize() {
+  var c = C(); if (c.open) return toast('투표를 닫은 뒤에 해 주세요.');
+  var v = A.d.votes || {}, sv = A.d.svotes || {}, st = A.d.staff || {}, list = [];
+  Object.keys(v).forEach(function (k) { Object.keys(v[k] || {}).forEach(function (n) { list.push({ c: k, v: v[k][n] }); }); });
+  Object.keys(sv).forEach(function (s) { list.push({ c: (st[s] && st[s].cls) || '', s: true, v: sv[s] }); });
+  if (!list.length) return toast('지울 실명 기록이 없어요.');
+  if (!confirm(list.length + '개 표의 번호·직책 연결을 지울까요? 되돌릴 수 없어요.\n(결과·개표방송은 그대로예요. 이후로는 잘못된 표를 하나씩 지울 수 없어요)')) return;
+  var up = { votes: null, svotes: null };
+  shuffle(list).forEach(function (x) {
+    var rec = { at: x.v.at || 0 }; if (x.c) rec.c = x.c; if (x.s) rec.s = true;
+    picksOf(x.v).forEach(function (id, i) { rec['p' + (i + 1)] = id; });
+    up['anon/a' + Math.random().toString(36).slice(2, 12)] = rec;
+  });
+  FB.update('', up).then(function () { toast('실명 기록을 지웠어요.'); }, function (e) { toast('하지 못했어요: ' + (e.code || e.message)); });
+}
 
 /* ───────── ⚙️ 설정 ───────── */
 function tabSet() {
-  var c = cfg(), cls = A.d.classes || {}, st = A.d.staff || {};
+  var raw = A.d.config || {}, c = C(), cls = A.d.classes || {}, st = A.d.staff || {};
   var ck = Object.keys(cls).sort(clsSort);
   var sLines = Object.keys(st).sort(function (a, b) { return (st[a].o || 0) - (st[b].o || 0); }).map(function (id) { return st[id].r; }).join('\n');
+  var locked = !!anyVotes();
   $('tab').innerHTML =
-    '<div class="card"><h2>기본</h2><div class="wform set1">' +
-      '<label class="grow">투표 제목<input id="sTitle" maxlength="40" value="' + esc(c.title || '') + '"></label>' +
-      '<label>허용 배수<input id="sTol" type="number" min="1" max="5" step="0.5" value="' + (c.tol || DEFAULT_TOL) + '"></label></div>' +
-      '<p class="hint">허용 배수: 자기 반 작품을 "자연스러운 비율 × 이 값"까지 골라도 깎이지 않아요. 클수록 너그러워요(기본 2).</p>' +
+    '<div class="card"><h2>🗳️ 투표 종류</h2>' + (locked ? '<p class="hint err">이미 표가 있어서 종류·개수는 바꿀 수 없어요(⚠️ 전체 초기화 뒤에 바꿀 수 있어요).</p>' : '') +
+      '<label class="lab">설문 제목<input id="sTitle" maxlength="40" value="' + esc(c.title) + '"></label>' +
+      '<div class="types">' + Object.keys(TYPES).map(function (t) {
+        return '<label class="type' + (c.type === t ? ' on' : '') + '"><input type="radio" name="sType" value="' + t + '"' + (c.type === t ? ' checked' : '') + (locked ? ' disabled' : '') + '><span>' + TYPES[t].ico + '</span><b>' + TYPES[t].name + '</b><small>' + TYPES[t].desc + '</small></label>';
+      }).join('') + '</div>' +
+      '<div class="wform set2">' +
+        '<label id="lPick">고를 개수<select id="sPick"' + (locked ? ' disabled' : '') + '>' + [1, 2, 3, 4, 5].map(function (k) { return '<option' + (c.pick === k ? ' selected' : '') + '>' + k + '</option>'; }).join('') + '</select></label>' +
+        '<label id="lPts">순위 점수 <small class="muted">(1위부터, 쉼표로)</small><input id="sPts" value="' + esc(raw.rankPts || defaultPts(c.pick)) + '"></label>' +
+        '<label id="lQ" class="full">질문<input id="sQ" maxlength="120" value="' + esc(c.question) + '" placeholder="예: 쉬는 시간을 15분으로 늘리는 데 찬성하나요?"></label>' +
+        '<label class="full">1위 안내 문구 <small class="muted">(결과 발표 때, 비워도 돼요)</small><input id="sPrize" maxlength="60" value="' + esc(c.prize) + '"></label></div>' +
+      '<label class="ck"><input type="checkbox" id="sSecret"' + (c.secret ? ' checked' : '') + '> 🔒 비밀투표 — 관리자 화면에도 누가 무엇을 골랐는지 숨김</label>' +
+      '<h3 class="h3">⚖️ 점수 산출 방식</h3><p class="hint">결과 탭에는 언제나 <b>단순 득표</b>(1번 고름 = 1표)와 아래 설정을 반영한 <b>설정 점수</b>가 나란히 나와요. 공개할 때 둘 중 하나를 골라요.</p>' +
+      '<label class="ck"><input type="checkbox" id="sSelf"' + (c.self ? ' checked' : '') + '> 자기 반 몰표 보정 — 자기 반 것을 지나치게 많이 고른 반의 자기 반 표 가치를 줄임 (반이 있는 작품만)</label>' +
+      '<label class="lab inl">허용 배수 <input id="sTol" type="number" min="1" max="5" step="0.5" value="' + c.tol + '" style="width:90px"> <small class="muted">클수록 너그러워요(기본 2)</small></label>' +
+      '<label class="ck"><input type="checkbox" id="sUseW"' + (c.useW ? ' checked' : '') + '> 투표 대상(그룹)별 가중치 — 아래 [투표 대상]의 가중치를 곱함 (예: 교직원 ×2)</label>' +
+      '<p class="hint" id="ptsHint"></p>' +
       '<div class="row"><button class="btn main" id="sSave">저장</button></div></div>' +
-    '<div class="card"><h2>🔑 교직원 코드</h2><p class="hint">교직원 투표와 1~3학년 담임 일괄 입력에 필요해요. 학생에게는 알려 주지 마세요. ' +
+    '<div class="card"><h2>👥 투표 대상 <small class="muted">(첫 화면 버튼)</small></h2><p class="hint">버튼 순서·이름·설명·아이콘·방식을 정해요. 반은 한 대상에만 넣을 수 있어요. 어디에도 없는 반은 투표하지 않아요.</p>' +
+      '<div id="gRows" class="grows"></div>' +
+      '<div class="row" style="margin-top:10px"><button class="btn ghost" id="gAdd">＋ 투표 대상 추가</button><span style="flex:1"></span><button class="btn main" id="gSave">투표 대상 저장</button></div></div>' +
+    '<div class="card"><h2>🔑 교직원 코드</h2><p class="hint">교직원 투표와 담임 일괄 입력에 필요해요. 학생에게는 알려 주지 마세요. ' +
       (c.keyAt ? '<b>정해 둠</b> (' + new Date(c.keyAt).toLocaleString('ko-KR') + ') — 새로 정하면 바뀌어요.' : '<b class="err">아직 안 정했어요.</b>') + '</p>' +
       '<div class="row"><input id="sKey" type="text" maxlength="20" placeholder="4~20자" style="max-width:260px" autocomplete="off"><button class="btn navy" id="sKeyGo">코드 정하기</button></div></div>' +
-    '<div class="card"><h2>학급</h2><p class="hint"><b>개별</b> = 학생 한 명씩 번호로 투표 · <b>일괄</b> = 담임 선생님이 거수로 세어 한 번에 입력. 학생 수는 1~40명.</p>' +
-      '<table class="tb ctb"><thead><tr><th>반</th><th>방식</th><th>학생 수</th><th>참여</th><th></th></tr></thead><tbody id="cRows">' +
+    '<div class="card"><h2>🏫 학급</h2><p class="hint">학생 수(1~40명)를 정해요. 방식은 위 [투표 대상]에서 정해져요.</p>' +
+      '<table class="tb ctb"><thead><tr><th>반</th><th>투표 대상</th><th>학생 수</th><th>참여</th><th></th></tr></thead><tbody id="cRows">' +
       ck.map(function (k) { return classRow(k, cls[k]); }).join('') + '</tbody></table>' +
       '<div class="row" style="margin-top:10px"><input id="nCls" placeholder="새 반 (예: 4-3)" style="max-width:160px"><button class="btn ghost" id="addCls">＋ 반 추가</button>' +
       '<span style="flex:1"></span><button class="btn main" id="cSave">학급 저장</button></div></div>' +
-    '<div class="card"><h2>교직원 직책</h2><p class="hint">한 줄에 한 명. <code>5-1 담임</code>처럼 반이 들어가면 그 반 표로 함께 세요(보정 계산). 같은 직책이 두 명이면 <code>교과전담 1</code>, <code>교과전담 2</code>처럼 나눠 주세요.</p>' +
-      '<textarea id="sLines" rows="10">' + esc(sLines) + '</textarea>' +
+    '<div class="card"><h2>🧑‍🏫 교직원 직책</h2><p class="hint">한 줄에 한 명. <code>5-1 담임</code>처럼 반이 들어가면 몰표 보정 때 그 반 표로 함께 세요. 같은 직책이 두 명이면 <code>교과전담 1</code>, <code>교과전담 2</code>처럼 나눠 주세요.</p>' +
+      '<textarea id="sLines" rows="8">' + esc(sLines) + '</textarea>' +
       '<div class="row" style="margin-top:8px"><button class="btn main" id="stSave">직책 저장</button></div></div>' +
-    '<div class="card danger-zone"><h2>⚠️ 전체 초기화</h2><p class="hint">모든 투표·일괄 입력·공개 결과를 지워요(작품·학급·설정은 남아요). 시험 투표를 해 본 뒤 실제 투표 전에 쓰세요.</p>' +
-      '<button class="btn danger" id="wipe">모든 투표 지우기</button></div>';
+    '<div class="card danger-zone"><h2>⚠️ 전체 초기화</h2><p class="hint">모든 투표·일괄 입력·공개 결과를 지워요(후보·작품·학급·설정은 남아요). 시험 투표를 해 본 뒤, 또는 새 투표를 시작하기 전에 쓰세요.</p>' +
+      '<div class="row"><button class="btn danger" id="wipe">모든 투표 지우기</button><button class="btn danger" id="wipeAll">투표 + 후보·작품까지 지우기</button></div></div>';
 
-  $('sSave').onclick = function () {
-    var t = $('sTitle').value.trim(), tol = Number($('sTol').value);
-    if (!t) return toast('제목을 넣어 주세요.');
-    if (!(tol >= 1 && tol <= 5)) return toast('허용 배수는 1~5 사이로 넣어 주세요.');
-    FB.update('config', { title: t, tol: tol, at: FB.now() }).then(function () { toast('저장했어요.'); });
-  };
+  // 종류에 따라 보이는 칸
+  function sync() {
+    var t = (main().querySelector('[name=sType]:checked') || {}).value || c.type;
+    main().querySelectorAll('.type').forEach(function (l) { l.classList.toggle('on', l.querySelector('input').checked); });
+    $('lPick').classList.toggle('hidden', t === 'elect');
+    $('lPts').classList.toggle('hidden', t !== 'rank');
+    $('lQ').classList.toggle('hidden', t !== 'survey');
+    $('ptsHint').textContent = t === 'rank' ? '순위 매기기: 고른 순서대로 위의 순위 점수를 줘요. 담임 거수 입력은 "가장 좋은 1개" = 1위 점수예요.' : '';
+  }
+  main().querySelectorAll('[name=sType]').forEach(function (r) {
+    r.onchange = function () {
+      if (r.value === 'elect') { $('sSecret').checked = true; $('sSelf').checked = false; }
+      if (r.value === 'survey') { $('sSelf').checked = false; $('sPick').value = '1'; }
+      if (r.value === 'rank') { if ($('sPick').value === '1') $('sPick').value = '3'; $('sPts').value = defaultPts(Number($('sPick').value)); }
+      sync();
+    };
+  });
+  $('sPick').onchange = function () { if (((main().querySelector('[name=sType]:checked') || {}).value) === 'rank') $('sPts').value = defaultPts(Number($('sPick').value)); };
+  sync();
+  $('sSave').onclick = saveConfig;
+  drawGroups();
+  $('gAdd').onclick = function () { readGroups(); A.gEdit.push({ id: '', name: '새 대상', sub: '', ico: '🗳️', how: 'ind', w: 1, cls: {} }); drawGroupRows(); };
+  $('gSave').onclick = saveGroups;
   $('sKeyGo').onclick = function () {
     var k = $('sKey').value.trim(); if (k.length < 4) return toast('4자 이상 넣어 주세요.');
     FB.set('secret/staff', k).then(function () { return FB.update('config', { keyAt: FB.now() }); })
@@ -486,23 +650,113 @@ function tabSet() {
     var k = staffCls($('nCls').value) || $('nCls').value.trim();
     if (!/^[1-6]-[0-9]{1,2}$/.test(k)) return toast('반은 4-3처럼 넣어 주세요.');
     if ($('cRows').querySelector('[data-c="' + k + '"]')) return toast('이미 있는 반이에요.');
-    var g = Number(k.split('-')[0]);
-    $('cRows').insertAdjacentHTML('beforeend', classRow(k, { n: DEFAULT_N, mode: g <= 3 ? 'tally' : 'ind' }));
-    $('nCls').value = ''; bindClassRows(); toast('추가했어요. [학급 저장]을 눌러야 반영돼요.');
+    $('cRows').insertAdjacentHTML('beforeend', classRow(k, { n: DEFAULT_N, mode: 'none' }));
+    $('nCls').value = ''; bindClassRows(); toast('추가했어요. [학급 저장] 뒤, [투표 대상]에서 이 반을 넣어 주세요.', 4500);
   };
   $('cSave').onclick = saveClasses;
   $('stSave').onclick = saveStaff;
-  $('wipe').onclick = function () {
-    if (!confirm('모든 투표를 지울까요? 되돌릴 수 없어요.')) return;
-    if (prompt('정말 지우려면 "초기화"라고 써 주세요.') !== '초기화') return toast('취소했어요.');
-    FB.update('', { votes: null, voted: null, svotes: null, svoted: null, tallies: null, tallied: null, 'public/result': null })
-      .then(function () { toast('모든 투표를 지웠어요.'); });
+  $('wipe').onclick = function () { wipe(false); };
+  $('wipeAll').onclick = function () { wipe(true); };
+}
+function saveConfig() {
+  var c = C(), t = (main().querySelector('[name=sType]:checked') || {}).value || c.type;
+  var pick = t === 'elect' ? 1 : Math.floor(Number($('sPick').value)) || 1;
+  var title = $('sTitle').value.trim(), tol = Number($('sTol').value);
+  var pts = $('sPts').value.split(/[^0-9.]+/).map(Number).filter(function (x) { return x > 0; });
+  if (!title) return toast('제목을 넣어 주세요.');
+  if (!(tol >= 1 && tol <= 5)) return toast('허용 배수는 1~5 사이로 넣어 주세요.');
+  if (t === 'rank' && pick < 2) return toast('순위 매기기는 2개 이상 골라야 해요.');
+  if (t === 'rank' && pts.length < pick) return toast('순위 점수를 ' + pick + '개 넣어 주세요. (예: ' + defaultPts(pick) + ')');
+  if (t === 'survey' && !$('sQ').value.trim()) return toast('질문을 넣어 주세요.');
+  if (anyVotes() && (t !== c.type || pick !== c.pick)) return toast('이미 표가 있어서 종류·개수를 바꿀 수 없어요.');
+  var n = Object.keys(A.d.works || {}).length;
+  var up = {
+    title: title, type: t, pick: pick, rankPts: t === 'rank' ? pts.slice(0, pick).join(',') : '',
+    question: $('sQ').value.trim().slice(0, 120), prize: $('sPrize').value.trim().slice(0, 60),
+    secret: $('sSecret').checked, self: $('sSelf').checked, useW: $('sUseW').checked, tol: tol, at: FB.now()
   };
+  FB.update('config', up).then(function () {
+    toast('저장했어요.' + (n && n < pick ? '\n⚠️ 고를 개수(' + pick + ')보다 등록된 것이 적어요.' : ''), 3500); tabSet();
+  }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 5000); });
+}
+
+/* 투표 대상 편집: 화면에서 고친 내용은 A.gEdit에 모아 두고 [투표 대상 저장] 때 한 번에 쓴다 */
+function drawGroups() {
+  var g = A.d.groups || {};
+  A.gEdit = Object.keys(g).sort(function (a, b) { return (g[a].o || 0) - (g[b].o || 0); }).map(function (id) {
+    var x = g[id]; return { id: id, name: x.name, sub: x.sub || '', ico: x.ico || '', how: x.how, w: x.w == null ? 1 : x.w, cls: JSON.parse(JSON.stringify(x.cls || {})) };
+  });
+  drawGroupRows();
+}
+function readGroups() {
+  $('gRows').querySelectorAll('.grow').forEach(function (el, i) {
+    var g = A.gEdit[i]; if (!g) return;
+    g.ico = el.querySelector('.gIco').value.trim(); g.name = el.querySelector('.gName').value.trim(); g.sub = el.querySelector('.gSub').value.trim();
+    g.how = el.querySelector('.gHow').value; g.w = Number(el.querySelector('.gW').value);
+    g.cls = {}; el.querySelectorAll('.gC input:checked').forEach(function (cb) { g.cls[cb.value] = true; });
+  });
+}
+function drawGroupRows() {
+  var ck = Object.keys(A.d.classes || {}).sort(clsSort);
+  $('gRows').innerHTML = A.gEdit.map(function (g, i) {
+    return '<div class="grow"><div class="g-top"><span class="g-no">' + (i + 1) + '</span>' +
+      '<input class="gIco" maxlength="12" value="' + esc(g.ico) + '" title="아이콘(이모지)">' +
+      '<input class="gName" maxlength="20" value="' + esc(g.name) + '" placeholder="버튼 이름">' +
+      '<input class="gSub" maxlength="40" value="' + esc(g.sub) + '" placeholder="작은 설명">' +
+      '<select class="gHow">' + Object.keys(HOWS).map(function (h) { return '<option value="' + h + '"' + (g.how === h ? ' selected' : '') + '>' + HOWS[h] + '</option>'; }).join('') + '</select>' +
+      '<label class="gwl">가중치 ×<input class="gW" type="number" min="0" max="10" step="0.5" value="' + g.w + '"></label>' +
+      '<button class="btn sm ghost gUp"' + (i ? '' : ' disabled') + '>▲</button><button class="btn sm ghost gDown"' + (i < A.gEdit.length - 1 ? '' : ' disabled') + '>▼</button><button class="btn sm danger gDel">빼기</button></div>' +
+      '<div class="gC' + (g.how === 'staff' ? ' hidden' : '') + '">' + ck.map(function (c) {
+        return '<label class="chipck"><input type="checkbox" value="' + c + '"' + (g.cls[c] ? ' checked' : '') + '> ' + c + '</label>';
+      }).join('') + '</div>' + (g.how === 'staff' ? '<p class="hint">교직원 직책 목록(아래)으로 투표해요.</p>' : '') + '</div>';
+  }).join('') || '<p class="muted">투표 대상이 없어요. [＋ 투표 대상 추가]를 눌러 주세요.</p>';
+  $('gRows').querySelectorAll('.grow').forEach(function (el, i) {
+    el.querySelector('.gHow').onchange = function () { readGroups(); drawGroupRows(); };
+    el.querySelector('.gUp').onclick = function () { readGroups(); A.gEdit.splice(i - 1, 0, A.gEdit.splice(i, 1)[0]); drawGroupRows(); };
+    el.querySelector('.gDown').onclick = function () { readGroups(); A.gEdit.splice(i + 1, 0, A.gEdit.splice(i, 1)[0]); drawGroupRows(); };
+    el.querySelector('.gDel').onclick = function () { readGroups(); A.gEdit.splice(i, 1); drawGroupRows(); };
+  });
+}
+function saveGroups() {
+  readGroups();
+  var list = A.gEdit, problems = [], owner = {}, cls = A.d.classes || {};
+  list.forEach(function (g) {
+    if (!g.name) problems.push('이름이 빈 투표 대상이 있어요');
+    if (!(g.w >= 0 && g.w <= 10)) problems.push(g.name + ': 가중치는 0~10');
+    if (g.how !== 'staff') Object.keys(g.cls).forEach(function (c) { if (owner[c]) problems.push(c + '반이 "' + owner[c] + '"과(와) "' + g.name + '"에 같이 들어 있어요'); owner[c] = g.name; });
+  });
+  if (list.filter(function (g) { return g.how === 'staff'; }).length > 1) problems.push('교직원(직책) 대상은 하나만 둘 수 있어요');
+  // 반의 방식이 바뀌면 그 반의 표와 섞이므로, 표가 있는 반은 방식을 못 바꿈
+  var modes = {};
+  Object.keys(cls).forEach(function (c) { modes[c] = 'none'; });
+  list.forEach(function (g) { if (g.how !== 'staff') Object.keys(g.cls).forEach(function (c) { modes[c] = g.how; }); });
+  Object.keys(modes).forEach(function (c) {
+    var had = Object.keys((A.d.voted || {})[c] || {}).length || (A.d.tallied || {})[c];
+    if (had && cls[c] && cls[c].mode !== modes[c]) problems.push(clsName(c) + ': 이미 표가 있어서 방식을 바꿀 수 없어요');
+  });
+  if (problems.length) return toast(problems.join('\n'), 6000);
+  var maxN = 0; list.forEach(function (g) { if (g.id) maxN = Math.max(maxN, parseInt(g.id.slice(1), 36) || 0); });
+  var out = {};
+  list.forEach(function (g, i) {
+    var id = g.id || ('g' + (++maxN).toString(36));
+    while (out[id]) id = 'g' + (++maxN).toString(36);
+    var rec = { name: g.name.slice(0, 20), sub: g.sub.slice(0, 40), ico: g.ico.slice(0, 12) || '🗳️', how: g.how, w: g.w, o: i };
+    if (g.how !== 'staff' && Object.keys(g.cls).length) rec.cls = g.cls;
+    out[id] = rec;
+  });
+  var up = { groups: out };
+  Object.keys(modes).forEach(function (c) { if (cls[c].mode !== modes[c]) up['classes/' + c + '/mode'] = modes[c]; });
+  FB.update('', up).then(function () { toast('투표 대상을 저장했어요.'); tabSet(); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 5000); });
+}
+function groupOf(c) {
+  var g = A.d.groups || {}, hit = Object.keys(g).filter(function (k) { return (g[k].cls || {})[c]; })[0];
+  return hit ? g[hit].name : '';
 }
 function classRow(k, c) {
-  var used = c.mode === 'tally' ? ((A.d.tallied || {})[k] ? '입력함' : '-') : Object.keys((A.d.voted || {})[k] || {}).length + '명';
-  return '<tr data-c="' + k + '"><td><b>' + esc(clsName(k)) + '</b></td>' +
-    '<td><select class="cMode"><option value="ind"' + (c.mode === 'ind' ? ' selected' : '') + '>개별</option><option value="tally"' + (c.mode === 'tally' ? ' selected' : '') + '>일괄</option></select></td>' +
+  var used = c.mode === 'tally' ? ((A.d.tallied || {})[k] ? '입력함' : '-') : c.mode === 'ind' ? Object.keys((A.d.voted || {})[k] || {}).length + '명' : '-';
+  var gname = groupOf(k);
+  return '<tr data-c="' + k + '" data-mode="' + c.mode + '"><td><b>' + esc(clsName(k)) + '</b></td>' +
+    '<td>' + (gname ? esc(gname) + ' <small class="muted">(' + (c.mode === 'tally' ? '일괄' : c.mode === 'ind' ? '개별' : '-') + ')</small>' : '<span class="muted">투표 안 함</span>') + '</td>' +
     '<td><input class="cN" type="number" min="1" max="' + MAX_N + '" value="' + c.n + '" style="width:90px"></td><td class="muted">' + used + '</td>' +
     '<td class="num"><button class="btn sm danger cDel">빼기</button></td></tr>';
 }
@@ -513,22 +767,23 @@ function saveClasses() {
   var out = {}, problems = [];
   var voted = A.d.voted || {}, votes = A.d.votes || {}, tallied = A.d.tallied || {}, works = A.d.works || {};
   $('cRows').querySelectorAll('tr').forEach(function (tr) {
-    var k = tr.dataset.c, n = Math.floor(Number(tr.querySelector('.cN').value)), mode = tr.querySelector('.cMode').value;
+    var k = tr.dataset.c, n = Math.floor(Number(tr.querySelector('.cN').value)), mode = tr.dataset.mode || 'none';
     if (!(n >= 1 && n <= MAX_N)) { problems.push(clsName(k) + ' 학생 수(1~' + MAX_N + ')'); return; }
     var vk = Object.keys(voted[k] || votes[k] || {});
     var over = vk.filter(function (x) { return Number(x) > n; });
     if (over.length) problems.push(clsName(k) + ': ' + over.map(Number).join(', ') + '번이 이미 투표했어요(학생 수를 줄일 수 없음)');
-    var old = (A.d.classes || {})[k];
-    if (old && old.mode !== mode && (vk.length || tallied[k])) problems.push(clsName(k) + ': 이미 투표가 있어 방식을 바꿀 수 없어요');
     out[k] = classRec(n, mode);
   });
   Object.keys(A.d.classes || {}).forEach(function (k) {
     if (out[k]) return;
     if (Object.keys(voted[k] || {}).length || tallied[k]) problems.push(clsName(k) + ': 투표가 있어 뺄 수 없어요');
-    if (Object.keys(works).some(function (id) { return works[id].cls === k; })) problems.push(clsName(k) + ': 출품작이 있어 뺄 수 없어요');
+    if (Object.keys(works).some(function (id) { return works[id].cls === k; })) problems.push(clsName(k) + ': 이 반 후보·작품이 있어 뺄 수 없어요');
   });
   if (problems.length) return toast(problems.join('\n'), 6000);
-  FB.set('classes', out).then(function () { toast('학급을 저장했어요.'); tabSet(); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
+  // 뺀 반은 투표 대상에서도 빼 준다
+  var up = { classes: out }, g = A.d.groups || {};
+  Object.keys(g).forEach(function (gid) { Object.keys(g[gid].cls || {}).forEach(function (c) { if (!out[c]) up['groups/' + gid + '/cls/' + c] = null; }); });
+  FB.update('', up).then(function () { toast('학급을 저장했어요.'); tabSet(); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
 }
 function saveStaff() {
   var lines = $('sLines').value.split(/\r?\n/);
@@ -539,6 +794,13 @@ function saveStaff() {
   FB.set('staff', r.map).then(function () { toast('직책 ' + Object.keys(r.map).length + '개를 저장했어요.' + (r.dup.length ? '\n같은 이름은 하나만 남겼어요: ' + r.dup.join(', ') : ''), 4500); tabSet(); },
     function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
 }
+function wipe(all) {
+  if (!confirm(all ? '모든 투표와 후보·작품을 지울까요? 되돌릴 수 없어요.' : '모든 투표를 지울까요? 되돌릴 수 없어요.')) return;
+  if (prompt('정말 지우려면 "초기화"라고 써 주세요.') !== '초기화') return toast('취소했어요.');
+  var up = { votes: null, voted: null, svotes: null, svoted: null, tallies: null, tallied: null, anon: null, 'public/result': null };
+  if (all) up.works = null;
+  FB.update('', up).then(function () { toast(all ? '투표와 후보·작품을 모두 지웠어요.' : '모든 투표를 지웠어요.'); tabSet(); });
+}
 
 /* ───────── 🔗 주소 ───────── */
 function tabAddr() {
@@ -547,7 +809,7 @@ function tabAddr() {
     '<div class="card"><h2>투표 주소 (학생·교직원)</h2><div class="addr"><div id="qr" class="qr"></div><div class="addr-t">' +
       '<code id="uVote">' + esc(vote) + '</code><div class="row"><button class="btn main" data-cp="uVote">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(vote) + '">열기 ↗</a></div>' +
       '<p class="hint">반 아이패드에서 이 주소를 열고 <b>홈 화면에 추가</b>해 두면 편해요. 한 번 반을 고르면 그 아이패드는 [○반 투표 이어서 하기]로 바로 시작해요.</p></div></div></div>' +
-    '<div class="card"><h2>결과 페이지</h2><code id="uRes">' + esc(res) + '</code><div class="row"><button class="btn ghost" data-cp="uRes">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(res) + '">열기 ↗</a></div>' +
+    '<div class="card"><h2>결과 페이지 (개표방송)</h2><code id="uRes">' + esc(res) + '</code><div class="row"><button class="btn ghost" data-cp="uRes">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(res) + '">열기 ↗</a></div>' +
       '<p class="hint">📊 결과 탭에서 [결과 공개하기]를 눌러야 보여요. 교실 TV로 함께 보기 좋아요.</p></div>' +
     '<div class="card"><h2>다른 선생님·다른 학교</h2><code id="uSet">' + esc(setup) + '</code><div class="row"><button class="btn ghost" data-cp="uSet">주소 복사</button></div>' +
       '<p class="hint">앱 소개와 Firebase 연결 방법이 있어요.</p></div>';

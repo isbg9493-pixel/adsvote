@@ -51,7 +51,9 @@ tr.cut td{background:#fdf1f1}
 .bulk summary{cursor:pointer;font-weight:800;color:var(--main)}
 .wl{display:flex;flex-direction:column;gap:8px}
 .wl-r{display:flex;align-items:center;gap:10px;padding:8px;border-radius:12px;background:var(--soft)}
-.wl-r img{width:100px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;cursor:pointer}
+.wl-pic{width:100px;flex:none;cursor:pointer}
+.wl-pic img{width:100px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block}
+.wl-num{width:100px;aspect-ratio:16/9;border-radius:8px;background:linear-gradient(135deg,var(--navy2),var(--main));color:#fff;font-weight:900;font-size:26px;display:flex;align-items:center;justify-content:center}
 .wl-t{flex:1;display:flex;flex-direction:column;min-width:0}
 .wl-t span{color:var(--sub);font-size:14px}
 /* 기록 */
@@ -82,3 +84,34 @@ details.card.one summary{cursor:pointer;color:var(--main)}
 .dfields{display:flex;flex-direction:column;gap:6px;padding:10px}
 .dfields input,.dfields select{padding:9px 10px;font-size:15px}
 .dbtns{gap:6px;justify-content:flex-end}
+/* ── 만능 투표 설정 ── */
+.pgroup{margin-bottom:12px}
+.pgroup>b{display:block;margin:0 0 6px}
+.lab{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:14px;margin-bottom:12px}
+.lab.inl{flex-direction:row;align-items:center;gap:8px;margin:4px 0 10px 30px}
+.types{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;margin-bottom:12px}
+.type{position:relative;display:flex;flex-direction:column;gap:2px;padding:14px;border-radius:16px;border:2px solid var(--line);cursor:pointer;background:#fff}
+.type.on{border-color:var(--main);background:#f1f4ff}
+.type input{position:absolute;opacity:0;pointer-events:none}
+.type span{font-size:30px}
+.type b{font-size:17px}
+.type small{color:var(--sub);font-size:13px;line-height:1.4}
+.wform.set2{grid-template-columns:140px 1fr}
+.wform.set2 .full{grid-column:1/-1}
+.h3{margin:18px 0 4px;font-size:18px}
+.tab .ck{display:flex;align-items:center;gap:8px;font-weight:700;margin:8px 0}
+.tab .ck input{width:20px;height:20px;flex:none}
+.grows{display:flex;flex-direction:column;gap:10px}
+.grow{background:var(--soft);border-radius:14px;padding:10px 12px}
+.g-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.g-top input,.g-top select{padding:8px 10px;font-size:15px;width:auto}
+.g-no{width:28px;height:28px;border-radius:50%;background:var(--main);color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center;flex:none}
+.gIco{width:64px!important;text-align:center}
+.gName{width:130px!important}
+.gSub{flex:1;min-width:160px}
+.gwl{display:flex;align-items:center;gap:4px;font-weight:700;font-size:14px}
+.gW{width:70px!important}
+.gC{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chipck{display:flex;align-items:center;gap:4px;background:#fff;border-radius:999px;padding:5px 10px;font-weight:700;font-size:14px;cursor:pointer}
+.chipck input{width:16px;height:16px}
+.card.secret{border:2px solid var(--main)}

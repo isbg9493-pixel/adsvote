@@ -1,10 +1,12 @@
 /**
- * 공익광고 투표 — 공통 도구 (투표·관리자·결과·설정 화면이 함께 쓴다)
+ * 만능 투표 — 공통 도구 (투표·관리자·결과·설정 화면이 함께 쓴다)
  *
  *  - 시작 신호(fbReady), 연결 표시, 알림(toast), 저장(store), 글자 안전하게(esc), 창(openModal)
- *  - 기본 학급·교직원 목록 (처음 관리자 화면에 들어오면 이 값으로 채운다)
+ *  - 투표 종류(TYPES)와 설정 읽기(cfgOf): 선거·N개 고르기·순위 매기기·설문
+ *  - 기본 학급·투표 대상(첫 화면 버튼)·교직원 목록 (처음 관리자 화면에 들어오면 이 값으로 채운다)
  *  - 유튜브 주소 → 영상 ID (parseYT), 미리보기 그림·재생 주소
- *  - ⭐ 점수 계산 calcScores: 단순 득표 + 보정 점수(자기 반 몰표 보정) — 관리자 화면이 쓰고, tools/test-score.mjs로 시험한다
+ *  - ⭐ 점수 계산 calcScores: 단순 득표 + 설정 반영 점수(순위 점수 × 그룹 가중치 × 자기 반 몰표 보정)
+ *    + 개표방송용 시간순 사건(events) — 관리자 화면이 쓰고, tools/test-score.cjs로 시험한다
  *
  * 이 파일은 일반 스크립트다(모듈 아님). node에서 시험할 수 있게 맨 아래에서 module.exports도 내보낸다.
  */
@@ -72,25 +74,64 @@ function fbFail(err) {
 }
 
 /* ────────────────────────────────────────────────────────────
-   기본값 — 한려초 2026 (관리자 ⚙️ 설정에서 바꿀 수 있다)
-   mode: 'ind' = 학생 한 명씩 투표 / 'tally' = 담임 선생님이 거수로 세어 한꺼번에 입력
+   투표 종류
+   pick  : 정해진 개수(1~5)만큼 고르기 (작품 투표 등)
+   elect : 선거 — 후보 1명, 화면에 '기호 ○번', 기본 비밀투표(관리자 화면에도 누가 누구를 골랐는지 안 보임)
+   rank  : 순위 매기기 — 고른 순서대로 1위·2위… 순위 점수
+   survey: 설문 — 질문 하나에 보기 고르기(찬반·객관식), 결과는 % 위주
    ──────────────────────────────────────────────────────────── */
+var TYPES = {
+  pick:   { name: '작품·후보 고르기', ico: '🎬', opt: '작품', desc: '정해진 개수만큼 고르기 (예: 공익광고 2편)' },
+  elect:  { name: '선거',             ico: '🗳️', opt: '후보', desc: '후보 1명 고르기 · 기호 번호 · 비밀투표' },
+  rank:   { name: '순위 매기기',      ico: '🥇', opt: '작품', desc: '고른 순서대로 1위·2위… 순위 점수' },
+  survey: { name: '찬반·설문',        ico: '📋', opt: '보기', desc: '질문 하나에 보기 고르기 (찬성/반대 등)' }
+};
+var MAX_PICK = 5;
 var DEFAULT_N = 25;
 var MAX_N = 40;
-var DEFAULT_CLASSES = [
-  ['1-1', 'tally'], ['2-1', 'tally'], ['3-1', 'tally'], ['3-2', 'tally'],
-  ['4-1', 'ind'], ['4-2', 'ind'],
-  ['5-1', 'ind'], ['5-2', 'ind'], ['5-3', 'ind'],
-  ['6-1', 'ind'], ['6-2', 'ind']
+var DEFAULT_TOL = 2;
+
+/** config를 읽기 쉬운 모양으로 (빈 값은 기본값으로 채움 — 예전 공익광고 설정도 그대로 읽힌다) */
+function cfgOf(c) {
+  c = c || {};
+  var type = TYPES[c.type] ? c.type : 'pick';
+  var pick = type === 'elect' ? 1 : Math.max(1, Math.min(MAX_PICK, Math.floor(Number(c.pick) || (type === 'survey' ? 1 : 2))));
+  var pts = String(c.rankPts || '').split(/[^0-9.]+/).map(Number).filter(function (x) { return x > 0; });
+  if (type === 'rank') { while (pts.length < pick) pts.push(Math.max(1, pick - pts.length)); pts = pts.slice(0, pick); }
+  else pts = [];
+  return {
+    title: c.title || '우리 학교 투표',
+    open: !!c.open, type: type, T: TYPES[type], pick: pick, pts: pts,
+    self: c.self === undefined ? type === 'pick' : !!c.self,      // 자기 반 몰표 보정 (예전 설정은 켜짐)
+    tol: Number(c.tol) > 0 ? Number(c.tol) : DEFAULT_TOL,
+    useW: !!c.useW,                                                // 그룹별 가중치
+    secret: c.secret === undefined ? type === 'elect' : !!c.secret,
+    question: c.question || '',
+    prize: c.prize === undefined ? '🍪 학급 전체에 간식을 드려요!' : String(c.prize),
+    keyAt: c.keyAt || 0
+  };
+}
+/** 순위 점수 문자열 기본값: 3개면 "3,2,1" */
+function defaultPts(k) { var a = []; for (var i = k; i >= 1; i--) a.push(i); return a.join(','); }
+
+/* ────────────────────────────────────────────────────────────
+   기본값 — 한려초 2026 (관리자 ⚙️ 설정에서 바꿀 수 있다)
+   ──────────────────────────────────────────────────────────── */
+var DEFAULT_CLASSES = ['1-1', '2-1', '3-1', '3-2', '4-1', '4-2', '5-1', '5-2', '5-3', '6-1', '6-2'];
+/** 투표 대상(첫 화면 버튼). how: tally=담임 거수 일괄 입력 / ind=학생 한 명씩 번호로 / staff=교직원 직책으로 */
+var DEFAULT_GROUPS = [
+  { name: '1~3학년', sub: '담임 선생님 일괄 입력(거수)', ico: '✋', how: 'tally', cls: ['1-1', '2-1', '3-1', '3-2'], w: 1 },
+  { name: '4~6학년', sub: '학생 한 명씩 투표', ico: '👦👧', how: 'ind', cls: ['4-1', '4-2', '5-1', '5-2', '5-3', '6-1', '6-2'], w: 1 },
+  { name: '교직원', sub: '직책으로 투표', ico: '🧑‍🏫', how: 'staff', cls: [], w: 1 }
 ];
-/** 교직원 직책 기본 목록. 'N-M'이 들어 있으면 그 반 담임으로 보고 그 반 투표로 함께 센다 */
+var HOWS = { tally: '담임 일괄 입력(거수)', ind: '학생 한 명씩(번호)', staff: '교직원(직책)' };
+/** 교직원 직책 기본 목록. 'N-M'이 들어 있으면 그 반 담임으로 보고 몰표 보정 때 그 반 표로 함께 센다 */
 var DEFAULT_STAFF = [
   '교장', '교감',
   '1-1 담임', '2-1 담임', '3-1 담임', '3-2 담임', '4-1 담임', '4-2 담임',
   '5-1 담임', '5-2 담임', '5-3 담임', '6-1 담임', '6-2 담임',
   '교과전담 1', '교과전담 2', '보건교사', '영양교사', '행정실장', '행정실 주무관'
 ];
-var DEFAULT_TOL = 2;
 
 /** 학급 ID('5-1') → '5학년 1반' */
 function clsName(cid) {
@@ -108,6 +149,14 @@ function clsSort(a, b) {
   var pa = a.split('-').map(Number), pb = b.split('-').map(Number);
   return pa[0] - pb[0] || pa[1] - pb[1];
 }
+/** 투표 기록 하나에서 고른 것들(순서대로) 꺼내기 — p1…p5, 예전 기록(a, b)도 읽는다 */
+function picksOf(v) {
+  if (!v) return [];
+  if (v.p1) { var out = []; for (var i = 1; i <= MAX_PICK; i++) if (v['p' + i]) out.push(v['p' + i]); return out; }
+  return [v.a, v.b].filter(Boolean);
+}
+/** 작품 라벨: 선거는 '기호 3번', 그 밖은 '작품 3' / '보기 3' */
+function optLabel(type, no) { return type === 'elect' ? '기호 ' + no + '번' : (TYPES[type] || TYPES.pick).opt + ' ' + no; }
 
 /* ────────────────────────────────────────────────────────────
    유튜브
@@ -129,51 +178,61 @@ function ytEmbed(id, autoplay) {
    ⭐ 점수 계산
    ────────────────────────────────────────────────────────────
    입력
-     works   : { 작품ID: { no, title, cls } }          cls = 출품한 반('5-1')
-     ballots : [ { cls: '5-1' 또는 '', picks: [작품ID, 작품ID] } ]   학생 한 명·교직원 한 명의 투표
-               (cls가 비어 있으면 어느 반에도 속하지 않는 표 → 언제나 1점)
-     tallies : [ { cls: '2-1', counts: { 작품ID: 표 수 } } ]          담임 거수 일괄 입력
-     tol     : 허용 배수 (기본 2)
+     works   : { 작품ID: { no, title, cls? } }               cls = 출품(소속) 반. 없으면 몰표 보정 대상 아님
+     ballots : [ { cls, w, picks:[작품ID…], at } ]             학생·교직원 한 명의 표 (picks는 고른 순서)
+               cls = 투표한 사람의 반(교직원은 담임 반 또는 ''), w = 그룹 가중치
+     tallies : [ { cls, w, counts:{작품ID: 손 든 수}, at } ]    담임 거수 일괄 입력
+     opt     : { pick, pts:[1위 점수, 2위 점수…], self, tol, useW }
 
-   단순 득표(raw) : 1표 = 1점
-   보정 점수(adj) : 반마다
-     b  = 그 반 작품 수 ÷ 전체 작품 수                 (아무 편견 없이 골랐을 때 자기 반이 뽑힐 비율)
-     r  = 그 반이 자기 반 작품에 준 표 ÷ 그 반 전체 표  (실제 자기 반 투표율)
-     허용선 = min(1, tol × b)
-     w  = r ≤ 허용선 이면 1, 넘으면 허용선 ÷ r        (자기 반 표 1표의 점수)
-     → 자기 반에서 받는 점수는 '허용선 × 그 반 전체 표'를 넘지 못한다(몰표해도 상한선)
-     다른 반 작품에 준 표는 언제나 1점.
+   단순 득표(raw)  : 고른 횟수. 1번 고르면 1. (순위·가중치·보정 없음)
+   설정 점수(score): 한 번 고를 때마다  순위 점수(순위 매기기일 때, 아니면 1) × 그룹 가중치(useW일 때, 아니면 1)
+                    × 자기 반 보정 w (self일 때)
+     자기 반 보정 — 반마다
+       b  = 그 반 작품 수 ÷ 전체 작품 수                    (아무 편견 없이 골랐을 때 자기 반이 뽑힐 비율)
+       r  = 그 반이 자기 반 작품에 준 점수 ÷ 그 반이 준 전체 점수
+       허용선 = min(1, tol × b)
+       w  = r ≤ 허용선 이면 1, 넘으면 허용선 ÷ r      → 자기 반에서 받는 점수에 상한선이 생긴다(몰표해도 소용없음)
+   거수 입력: 순위 매기기에서는 '가장 좋은 1개에 손 들기' = 1위 점수, 그 밖에는 손 하나 = 1번 고름.
+
+   돌려주는 것: rows(작품별), cls(반별 보정 표), raw·score 순위와 1위,
+   events(개표방송: 시간순 [시각, 작품ID, raw, score, 투표한 반, 일괄 입력이면 1])
    ──────────────────────────────────────────────────────────── */
-function calcScores(works, ballots, tallies, tol) {
+function calcScores(works, ballots, tallies, opt) {
   works = works || {}; ballots = ballots || []; tallies = tallies || [];
-  tol = Number(tol); if (!(tol > 0)) tol = DEFAULT_TOL;
+  if (typeof opt !== 'object' || opt === null) opt = { tol: opt, self: true, pick: 2 };   // 예전 호출 방식(tol 숫자)
+  var tol = Number(opt.tol) > 0 ? Number(opt.tol) : DEFAULT_TOL;
+  var pts = opt.pts && opt.pts.length ? opt.pts : null;
+  var pick = opt.pick || 2;
 
   var ids = Object.keys(works);
   var totalWorks = ids.length;
-  var perCls = {};                                   // 반별 작품 수
-  ids.forEach(function (id) { var c = works[id].cls; perCls[c] = (perCls[c] || 0) + 1; });
+  var perCls = {};
+  ids.forEach(function (id) { var c = works[id].cls; if (c) perCls[c] = (perCls[c] || 0) + 1; });
 
-  /* 1) 표를 한 줄로 펼친다: {from: 투표한 반, to: 작품ID, n: 표 수} */
+  /* 1) 표를 한 줄씩 펼친다: {from, to, n(고른 횟수), base(가중치·순위 반영 점수), at} */
   var flat = [];
   ballots.forEach(function (b) {
     var p = (b && b.picks) || [];
-    if (p.length !== 2 || p[0] === p[1] || !works[p[0]] || !works[p[1]]) return;   // 비정상 투표는 빼고 센다
-    flat.push({ from: b.cls || '', to: p[0], n: 1 }, { from: b.cls || '', to: p[1], n: 1 });
+    var seen = {}, ok = p.length === pick && p.every(function (id) { if (seen[id] || !works[id]) return false; seen[id] = 1; return true; });
+    if (!ok) return;                                                 // 비정상 투표는 빼고 센다
+    var w = opt.useW ? (Number(b.w) > 0 ? Number(b.w) : 1) : 1;
+    p.forEach(function (id, i) { flat.push({ from: b.cls || '', to: id, n: 1, base: (pts ? pts[i] : 1) * w, at: b.at || 0 }); });
   });
   tallies.forEach(function (t) {
+    var w = opt.useW ? (Number(t.w) > 0 ? Number(t.w) : 1) : 1;
     Object.keys((t && t.counts) || {}).forEach(function (id) {
       var n = Math.max(0, Math.floor(Number(t.counts[id]) || 0));
-      if (n && works[id]) flat.push({ from: t.cls || '', to: id, n: n });
+      if (n && works[id]) flat.push({ from: t.cls || '', to: id, n: n, base: n * (pts ? pts[0] : 1) * w, at: t.at || 0, tally: true });
     });
   });
 
-  /* 2) 반별 자기 반 투표율 → 1표 가치 w */
+  /* 2) 반별 자기 반 투표율 → 자기 반 1점의 가치 w (점수 기준) */
   var cls = {};
   flat.forEach(function (f) {
     if (!f.from) return;
-    var c = cls[f.from] || (cls[f.from] = { total: 0, own: 0 });
-    c.total += f.n;
-    if (works[f.to].cls === f.from) c.own += f.n;
+    var c = cls[f.from] || (cls[f.from] = { total: 0, own: 0, votes: 0, ownVotes: 0 });
+    c.total += f.base; c.votes += f.n;
+    if (works[f.to].cls && works[f.to].cls === f.from) { c.own += f.base; c.ownVotes += f.n; }
   });
   Object.keys(cls).forEach(function (k) {
     var c = cls[k];
@@ -181,22 +240,25 @@ function calcScores(works, ballots, tallies, tol) {
     c.b = totalWorks ? c.works / totalWorks : 0;
     c.allow = Math.min(1, tol * c.b);
     c.r = c.total ? c.own / c.total : 0;
-    c.w = (c.r === 0 || c.r <= c.allow + 1e-9) ? 1 : c.allow / c.r;
+    c.w = (!opt.self || c.r === 0 || c.r <= c.allow + 1e-9) ? 1 : c.allow / c.r;
   });
 
-  /* 3) 작품별 점수 */
+  /* 3) 작품별 점수 + 개표방송 사건 */
   var rows = {};
   ids.forEach(function (id) {
     var w = works[id];
-    rows[id] = { id: id, no: w.no, title: w.title, cls: w.cls, raw: 0, adj: 0, own: 0, other: 0 };
+    rows[id] = { id: id, no: w.no, title: w.title, cls: w.cls || '', raw: 0, score: 0, own: 0, other: 0 };
   });
+  var events = [];
   flat.forEach(function (f) {
-    var r = rows[f.to];
-    r.raw += f.n;
-    if (f.from && f.from === r.cls) { r.own += f.n; r.adj += f.n * cls[f.from].w; }
-    else { r.other += f.n; r.adj += f.n; }
+    var r = rows[f.to], own = f.from && r.cls && f.from === r.cls;
+    var s = own ? f.base * cls[f.from].w : f.base;
+    r.raw += f.n; r.score += s;
+    if (own) r.own += f.n; else r.other += f.n;
+    events.push([f.at, f.to, f.n, Math.round(s * 1000) / 1000, f.from, f.tally ? 1 : 0]);
   });
-  var list = ids.map(function (id) { var r = rows[id]; r.adj = Math.round(r.adj * 100) / 100; return r; });
+  events.sort(function (a, b) { return a[0] - b[0]; });
+  var list = ids.map(function (id) { var r = rows[id]; r.score = Math.round(r.score * 100) / 100; r.adj = r.score; return r; });
 
   /* 4) 순위: 점수 높은 순, 같으면 작품 번호 순. 같은 점수는 같은 등수(1,1,3) */
   function ranked(key) {
@@ -211,15 +273,18 @@ function calcScores(works, ballots, tallies, tol) {
   function winners(rk) {
     if (!rk.length || !(rk[0].score > 0)) return { works: [], classes: [] };
     var top = rk.filter(function (r) { return r.rank === 1; });
-    var cs = []; top.forEach(function (r) { if (cs.indexOf(r.cls) < 0) cs.push(r.cls); });
+    var cs = []; top.forEach(function (r) { if (r.cls && cs.indexOf(r.cls) < 0) cs.push(r.cls); });
     return { works: top, classes: cs };
   }
-  var raw = ranked('raw'), adj = ranked('adj');
+  var raw = ranked('raw'), score = ranked('score');
   var totalVotes = 0; flat.forEach(function (f) { totalVotes += f.n; });
-  return { rows: list, cls: cls, raw: raw, adj: adj, rawWin: winners(raw), adjWin: winners(adj), totalWorks: totalWorks, totalVotes: totalVotes, tol: tol };
+  return {
+    rows: list, cls: cls, raw: raw, score: score, adj: score, rawWin: winners(raw), scoreWin: winners(score), adjWin: winners(score),
+    events: events, totalWorks: totalWorks, totalVotes: totalVotes, tol: tol
+  };
 }
 
 /* node 시험용 (브라우저에서는 무시) */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { calcScores: calcScores, parseYT: parseYT, staffCls: staffCls, clsName: clsName, clsSort: clsSort };
+  module.exports = { calcScores: calcScores, parseYT: parseYT, staffCls: staffCls, clsName: clsName, clsSort: clsSort, cfgOf: cfgOf, picksOf: picksOf };
 }

@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#1f2a5a">
-<title>공익광고 투표 · 안내 · 우리 학교 연결하기</title>
+<title>만능 투표 · 안내 · 우리 학교 연결하기</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗳️</text></svg>">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
-<link rel="stylesheet" href="css/base.css?v=20261212c">
-<link rel="stylesheet" href="css/setup.css?v=20261212c">
+<link rel="stylesheet" href="css/base.css?v=20261212d">
+<link rel="stylesheet" href="css/setup.css?v=20261212d">
 </head>
 <!-- 다른 선생님·다른 학교용 안내: 각자의 Firebase에 연결하면 투표 기록은 그 Firebase에만 저장된다 -->
 <body>
@@ -17,8 +17,8 @@
   <header class="s-head">
     <div class="s-ico">🗳️</div>
     <p class="s-tag">다른 선생님 공유용 안내</p>
-    <h1>공익광고 전교 투표<br><span>함께 쓰는 법 · 우리 학교 연결하기</span></h1>
-    <p class="s-lead">학생들이 만든 공익광고 영상을 <b>전교생과 교직원이 투표</b>로 뽑는 웹앱이에요. 고학년은 반 아이패드로 한 명씩, 저학년은 담임 선생님이 거수로 세어 한 번에, 교직원은 직책으로 투표해요. <b>자기 반 몰표를 막는 보정 점수</b>와 단순 득표수를 함께 보여 줘요.</p>
+    <h1>만능 학교 투표<br><span>함께 쓰는 법 · 우리 학교 연결하기</span></h1>
+    <p class="s-lead"><b>선거·작품 투표·순위 매기기·찬반 설문</b>을 하나로 하는 학교 투표 웹앱이에요. 첫 화면 버튼(투표 대상)을 마음대로 정하고, 학생은 반 아이패드로 한 명씩, 저학년은 담임 선생님이 거수로 세어 한 번에, 교직원은 직책으로 투표해요. 결과는 <b>개표방송</b>(막대·달리기·수영·자동차)으로 발표해요.</p>
     <ul class="s-facts">
       <li><span aria-hidden="true">💰</span><b>무료</b> Firebase Spark 요금제로 충분해요</li>
       <li><span aria-hidden="true">🎬</span><b>영상</b> 유튜브 일부공개 링크만 넣으면 앱 안에서 바로 재생돼요</li>
@@ -34,34 +34,50 @@
 
   <section id="tab-guide" class="s-guide">
     <div class="card">
-      <h2 class="g-h">🗳️ 어떻게 투표하나요?</h2>
-      <div class="g-flow"><span>🎬 유튜브 일부공개</span><i>→</i><span>⚙️ 작품 등록</span><i>→</i><span>📺 함께 보기</span><i>→</i><span>🗳️ 1인 2표</span><i>→</i><span>🏆 결과 발표</span></div>
+      <h2 class="g-h">🗳️ 투표 종류 (⚙️ 설정에서 고르기)</h2>
       <div class="g-grid">
-        <div class="g-item"><b>👦 학생 (개별)</b><p>반을 고르고 <b>번호</b>를 누른 뒤 작품 2편을 골라요. 다 하면 [다음 친구 투표하기]로 반 아이패드를 돌려 써요.</p></div>
-        <div class="g-item"><b>✋ 저학년 (일괄)</b><p>담임 선생님이 TV로 영상을 함께 보고, 작품마다 <b>손 든 학생 수</b>를 넣어 한 번에 제출해요.</p></div>
-        <div class="g-item"><b>🧑‍🏫 교직원</b><p>교직원 코드를 넣고 <b>직책</b>을 골라 투표해요. '5-1 담임'처럼 반이 들어간 직책은 그 반 표로 함께 세요.</p></div>
+        <div class="g-item"><b>🎬 작품·후보 고르기</b><p>정해진 개수(1~5개)만큼 고르기. 예: 공익광고 2편. 유튜브 영상·그림·설명을 붙일 수 있어요.</p></div>
+        <div class="g-item"><b>🗳️ 선거</b><p>후보 1명, '기호 ○번'. 기본 비밀투표 — 관리자 화면에도 누가 누구를 뽑았는지 안 보이고, 끝나면 실명 기록을 지울 수 있어요.</p></div>
+        <div class="g-item"><b>🥇 순위 매기기</b><p>좋은 순서대로 고르면 1위·2위… 순위 점수(예: 3·2·1점)로 더해요.</p></div>
+        <div class="g-item"><b>📋 찬반·설문</b><p>질문 하나에 보기 고르기. 결과는 % 위주로 보여 줘요.</p></div>
       </div>
     </div>
 
     <div class="card">
-      <h2 class="g-h">⚖️ 공정하게 뽑는 장치</h2>
+      <h2 class="g-h">👥 투표 대상 = 첫 화면 버튼</h2>
+      <p>버튼마다 이름·설명·아이콘·순서·방식·가중치를 정해요. 방식은 세 가지예요.</p>
+      <div class="g-grid">
+        <div class="g-item"><b>👦 학생 한 명씩(번호)</b><p>반 → 번호 → 고르기. 다 하면 [다음 친구 투표하기]로 반 아이패드를 돌려 써요.</p></div>
+        <div class="g-item"><b>✋ 담임 일괄 입력(거수)</b><p>TV로 함께 보고, 하나씩 손 든 학생 수를 넣어 한 번에 제출해요.</p></div>
+        <div class="g-item"><b>🧑‍🏫 교직원(직책)</b><p>교직원 코드를 넣고 직책을 골라 투표해요.</p></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 class="g-h">⚖️ 점수 산출 방식</h2>
       <ul class="g-ul">
-        <li>작품 카드에는 <b>번호와 제목만</b> 보여요(반·모둠 이름은 숨김). 순서는 사람마다 새로 섞여요.</li>
-        <li><b>서로 다른 2편</b>을 골라야 제출돼요. 한 번 내면 바꿀 수 없어요(번호·직책·학급마다 한 번).</li>
-        <li><b>보정 점수</b>: 반마다 자기 반 작품을 고른 비율을 봐요. "자연스러운 비율(그 반 작품 수 ÷ 전체 작품 수) × 허용 배수"를 넘으면, 넘은 만큼 그 반의 자기 반 표 가치가 줄어요. 몰표를 해도 자기 반에서 받는 점수에 <b>상한선</b>이 생겨요. 다른 반에 준 표는 언제나 1점.</li>
-        <li>관리자 화면에서 <b>단순 득표</b>와 <b>보정 점수</b> 두 순위를 나란히 보고, 공개할 기준을 골라요. 같은 점수는 공동 1위.</li>
+        <li>결과는 언제나 <b>단순 득표</b>(1번 고름 = 1표)와 <b>설정 점수</b>를 나란히 보여 주고, 공개할 기준을 골라요.</li>
+        <li><b>자기 반 몰표 보정</b>: 반마다 자기 반 작품을 고른 비율이 "자연스러운 비율(그 반 작품 수 ÷ 전체 작품 수) × 허용 배수"를 넘으면, 넘은 만큼 자기 반 표 가치를 줄여요. 몰표해도 자기 반에서 받는 점수에 <b>상한선</b>이 생겨요.</li>
+        <li><b>그룹별 가중치</b>: 투표 대상마다 ×1, ×2처럼 곱해요(예: 교직원 표 ×2).</li>
+        <li><b>순위 점수</b>: 순위 매기기에서 1위·2위·3위에 줄 점수.</li>
+        <li>공정 장치: 카드에는 번호·제목만(반 이름 숨김), 작품 순서는 사람마다 섞임, 번호·직책·학급마다 한 번만.</li>
       </ul>
+    </div>
+
+    <div class="card">
+      <h2 class="g-h">📺 개표방송</h2>
+      <p>표가 들어온 <b>시간 순서대로</b> 다시 세면서 득표율이 실시간으로 바뀌어요. 연출은 <b>방송 막대 레이스 · 달리기 트랙 · 수영 레인 · 자동차 경주</b> 중에서, 개표 시간은 30초~2분 중에서 골라요. 저학년 일괄 입력은 "○반 투표함 개표!"로 한꺼번에 열리고, 선두가 바뀌면 "선두 교체!"가 떠요. 끝나면 1위와 순위표가 나와요.</p>
     </div>
 
     <div class="card">
       <h2 class="g-h">🧑‍🏫 담당 선생님 준비 (약 15분)</h2>
       <ol class="g-ol">
         <li><a href="#connect" data-go="connect">🔥 Firebase 연결하기</a> 탭을 따라 하면 관리자 주소가 나와요.</li>
-        <li>관리자 화면에서 비밀번호 정하기 → 기본 학급(학생 수 25명)·교직원 직책이 자동으로 채워져요.</li>
-        <li><b>⚙️ 설정</b>에서 학급별 학생 수, 개별/일괄 방식, 교직원 직책 목록을 고치고 <b>교직원 코드</b>를 정해요.</li>
-        <li><b>🎬 작품</b>에 반·모둠·제목·유튜브 링크를 넣어요(여러 개 한꺼번에 붙여 넣기 가능).</li>
+        <li>관리자 화면에서 비밀번호 정하기 → 기본 학급(학생 수 25명)·투표 대상 3개·교직원 직책이 자동으로 채워져요.</li>
+        <li><b>⚙️ 설정</b>에서 제목·투표 종류·점수 방식·투표 대상·학생 수·직책을 정하고 <b>교직원 코드</b>를 정해요.</li>
+        <li><b>🎬 후보·작품</b>을 넣어요(유튜브 링크 한꺼번에 읽어오기, 또는 이름·설명·그림으로 하나씩).</li>
         <li>시험으로 몇 표 넣어 본 뒤 <b>⚙️ 전체 초기화</b> → 위쪽 버튼으로 <b>투표 열기</b>.</li>
-        <li>끝나면 투표 닫기 → <b>📊 결과</b>에서 기준을 골라 <b>결과 공개</b> → 교실 TV로 결과 페이지 열기.</li>
+        <li>끝나면 투표 닫기 → <b>📊 결과</b>에서 기준·연출을 골라 <b>결과 공개</b> → 교실 TV로 결과 페이지에서 [개표 시작].</li>
       </ol>
       <p class="s-tip">💡 유튜브 업로드 때 <b>일부공개</b> + <b>퍼가기 허용</b>(기본값)이어야 앱 안에서 재생돼요. 학교 인터넷에서 유튜브가 막혀 있지 않은지 먼저 확인해 주세요. 행사가 끝나면 영상을 비공개로 돌리는 걸 추천해요.</p>
     </div>
@@ -102,7 +118,7 @@
         <button class="btn ghost" type="button" id="showRules">규칙 내용 보기</button>
       </div>
       <pre id="rulesBox" class="s-pre" hidden></pre>
-      <p class="hint">규칙이 하는 일: 투표가 열려 있을 때만, 번호·직책·학급마다 <b>한 번만</b>, 서로 다른 실제 작품 2편에만 투표할 수 있어요. 누가 무엇을 골랐는지는 <b>관리자만</b> 볼 수 있어요.</p>
+      <p class="hint">규칙이 하는 일: 투표가 열려 있을 때만, 번호·직책·학급마다 <b>한 번만</b>, 정해진 개수만큼 서로 다른 실제 후보·작품에만 투표할 수 있어요. 누가 무엇을 골랐는지는 <b>관리자만</b> 볼 수 있어요.</p>
     </li>
     <li class="card">
       <h2><em>5</em> 웹 앱 등록하고 설정값 붙여 넣기 <small>약 2분</small></h2>
@@ -131,12 +147,12 @@
     </li>
   </ol>
   </section>
-  <footer class="s-foot hint">공익광고 투표 · 투표 기록은 선생님 Firebase에만 저장돼요.</footer>
+  <footer class="s-foot hint">만능 학교 투표 · 투표 기록은 선생님 Firebase에만 저장돼요.</footer>
 </main>
 <div id="toast" class="toast hidden"></div>
 <script>window.NO_FB_BOOT = true;</script>
-<script src="js/config.js?v=20261212c"></script>
-<script src="js/common.js?v=20261212c"></script>
+<script src="js/config.js?v=20261212d"></script>
+<script src="js/common.js?v=20261212d"></script>
 <script>
 /* 탭 바꾸기 — #guide(기본) / #connect */
 (function () {
@@ -153,6 +169,6 @@
   go(location.hash === '#connect' ? 'connect' : 'guide');
 })();
 </script>
-<script type="module" src="js/setup.js?v=20261212c"></script>
+<script type="module" src="js/setup.js?v=20261212d"></script>
 </body>
 </html>

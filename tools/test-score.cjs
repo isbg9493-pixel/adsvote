@@ -31,4 +31,27 @@ assert.equal(calcScores(works, [], [], 2).adjWin.works.length, 0);
   .forEach(u => assert.equal(parseYT(u), 'dQw4w9WgXcQ', u));
 assert.equal(parseYT('hello'), '');
 assert.equal(staffCls('5-1 담임'), '5-1'); assert.equal(staffCls('6학년 2반 담임'), '6-2'); assert.equal(staffCls('교장'), '');
+// 순위 매기기: 3,2,1점 / 가중치
+const W = { a: { no: 1 }, b: { no: 2 }, c: { no: 3 } };
+const rk = calcScores(W, [
+  { cls: '', w: 2, picks: ['a', 'b', 'c'], at: 10 },
+  { cls: '', w: 1, picks: ['b', 'a', 'c'], at: 5 }
+], [{ cls: '1-1', w: 1, counts: { c: 4 }, at: 20 }], { pick: 3, pts: [3, 2, 1], self: false, useW: true });
+const sc = Object.fromEntries(rk.rows.map(r => [r.id, r.score]));
+assert.equal(sc.a, 3 * 2 + 2); assert.equal(sc.b, 2 * 2 + 3); assert.equal(sc.c, 1 * 2 + 1 + 4 * 3);
+assert.equal(rk.raw.find(r => r.id === 'c').score, 6);
+assert.equal(rk.events[0][0], 5); assert.equal(rk.events[rk.events.length - 1][5], 1);   // 시간순, 마지막은 일괄 입력
+// 가중치 끄면 1
+const rk2 = calcScores(W, [{ cls: '', w: 5, picks: ['a', 'b', 'c'] }], [], { pick: 3, pts: [3, 2, 1], useW: false });
+assert.equal(rk2.rows.find(r => r.id === 'a').score, 3);
+// 개수가 다른 투표는 뺌
+assert.equal(calcScores(W, [{ cls: '', picks: ['a'] }], [], { pick: 2 }).totalVotes, 0);
+// 선거(1개), 반 없는 작품은 보정 안 함
+const el = calcScores({ a: { no: 1 }, b: { no: 2 } }, [{ cls: '5-1', picks: ['a'] }, { cls: '5-1', picks: ['a'] }, { cls: '5-2', picks: ['b'] }], [], { pick: 1, self: true });
+assert.equal(el.score[0].id, 'a'); assert.equal(el.score[0].score, 2);
+// 예전 기록(a, b) 읽기
+const { picksOf, cfgOf } = require('../js/common.js');
+assert.deepEqual(picksOf({ a: 'x', b: 'y' }), ['x', 'y']); assert.deepEqual(picksOf({ p1: 'x', p2: 'y', p3: 'z' }), ['x', 'y', 'z']);
+assert.equal(cfgOf({}).pick, 2); assert.equal(cfgOf({ type: 'elect', pick: 3 }).pick, 1); assert.deepEqual(cfgOf({ type: 'rank', pick: 3 }).pts, [3, 2, 1]);
+assert.equal(cfgOf({ type: 'elect' }).secret, true); assert.equal(cfgOf({}).self, true);
 console.log('✅ 모두 통과');
