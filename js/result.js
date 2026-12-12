@@ -5,8 +5,8 @@
  *    ev = 표가 들어온 시간 순서대로 [처음부터 지난 초, 작품ID, 값, (일괄 입력이면 반)]
  *  - 🧪 샘플 미리보기: 표가 없어도 샘플 데이터(선거·작품·설문)로 개표방송을 돌려 볼 수 있다(주소 ?demo=1 또는 버튼).
  *    샘플을 보는 동안에는 공개 결과가 바뀌어도 화면을 바꾸지 않는다.
- *  - 연출: 🏟️ 3D 운동장 달리기(와글와글 팀게임 3D 무대, js/stage3d.js) · 🏃 2D 달리기 · 📺 방송 막대 · 🏊 수영 · 🏎️ 자동차
- *    3D 는 WebGL·three.js 가 되고 후보가 10개 이하일 때만. 안 되면 2D 달리기로 대신한다.
+ *  - 연출: 3D(와글와글 팀게임 3D 무대, js/stage3d.js) 🏃 달리기 · 🏊 수영 · 🏎️ 자동차 + 2D 📺 방송 막대 · 🏃 달리기
+ *    3D 는 WebGL·three.js 가 되고 후보가 10개 이하일 때만. 안 되면 같은 종목 2D 로 대신한다.
  *  - 개표: 표를 시간 순서대로 하나씩 더한다. 실제 시간 간격(밤사이 등)은 건너뛰고 '표 순서'로 고르게 진행,
  *    처음엔 천천히 → 가운데 빠르게 → 마지막 10%는 다시 천천히(긴장감). 화면 위에 그 표가 들어온 실제 시각을 보여 준다.
  *  - 달리기 연출은 '최종 1위 점수 = 결승선'이라 마지막 표에서 1위가 결승선을 밟는다. 막대 연출은 지금 1위 = 가득.
@@ -18,13 +18,18 @@ var FX = { raf: 0 };   // 꽃가루 (맨 위에 둬야 샘플 주소로 바로 �
 var RS = { real: null, res: null, demo: '', theme: '', dur: 0, raf: 0, playing: false, use3d: false };
 var main = function () { return $('main'); };
 var COLORS = ['#ff5d5d', '#3b82f6', '#ffc93c', '#22c48a', '#a855f7', '#ff8a3d', '#06b6d4', '#ec4899', '#84cc16', '#94a3b8', '#f43f5e', '#6366f1'];
+/* 연출: 3D 셋(운동장 위 달리기·수영장·자동차 경주) + 2D 둘. swim·car(2D)는 3D 를 못 켤 때 대신 쓰는 것이라 버튼에는 안 보인다 */
 var THEMES = {
-  '3d': { name: '🏟️ 3D 운동장 달리기', ico: '' },
-  run: { name: '🏃 2D 달리기', ico: '🏃' },
+  run3d: { name: '🏃 3D 달리기', kind: 'run', alt: 'run' },
+  swim3d: { name: '🏊 3D 수영', kind: 'swim', alt: 'swim' },
+  car3d: { name: '🏎️ 3D 자동차', kind: 'car', alt: 'car' },
   bar: { name: '📺 방송 막대', ico: '' },
-  swim: { name: '🏊 수영', ico: '🏊' },
-  car: { name: '🏎️ 자동차', ico: '🏎️' }
+  run: { name: '🏃 2D 달리기', ico: '🏃' },
+  swim: { name: '🏊 2D 수영', ico: '🏊', hide: true },
+  car: { name: '🏎️ 2D 자동차', ico: '🏎️', hide: true }
 };
+/** 예전에 저장된 연출 이름 → 지금 이름 ('3d' = 3D 달리기, 예전 수영·자동차는 3D 로) */
+function normTheme(t) { return t === '3d' ? 'run3d' : t === 'swim' ? 'swim3d' : t === 'car' ? 'car3d' : THEMES[t] ? t : 'run3d'; }
 var MAX_LANES = 10;
 function S3() { return window.Stage3D && window.Stage3D.on ? window.Stage3D : null; }
 
@@ -44,7 +49,7 @@ window.addEventListener('stage3d', function () { if (!RS.playing && $('thPick'))
 
 function setRes(v) {
   RS.res = v;
-  if (v) { RS.theme = RS.theme || v.theme || '3d'; RS.dur = RS.dur || v.dur || 60; }
+  if (v) { RS.theme = normTheme(RS.theme || v.theme); RS.dur = RS.dur || v.dur || 60; }
 }
 function stop() {
   RS.playing = false; cancelAnimationFrame(RS.raf); stopFx(); document.body.className = 'rbody';
@@ -56,6 +61,8 @@ function optName(o) { return RS.res.type === 'elect' ? '기호 ' + o.no + '번' 
 function shortName(o) { var t = String(o.title || ''); return (RS.res.type === 'survey' ? '' : o.no + '번 ') + (t.length > 8 ? t.slice(0, 8) + '…' : t); }
 function unit() { return RS.res.unit || (RS.res.mode === 'raw' ? '표' : '점'); }
 function fmt(n) { return Math.round(n * 10) / 10; }
+/** 위 HUD 아래 끝을 3D 이름표에 알려 줌(이름표가 HUD 밑으로 숨지 않게) */
+function topFrom(sel) { var el = main().querySelector(sel); if (S3() && el) S3().setTop(Math.round(el.getBoundingClientRect().bottom) + 6); }
 function valTxt(v) { return (unit() === '표' ? Math.round(v) : fmt(v)) + unit(); }   // 표는 정수로
 
 /* ───────── 🧪 샘플 데이터 ─────────
@@ -93,7 +100,7 @@ function makeDemo(kind) {
   order.forEach(function (id, i) { if (fin[id] !== prev) { rank = i + 1; prev = fin[id]; } rows.push({ id: id, no: opts[id].no, title: opts[id].title, cls: opts[id].cls, score: fin[id], rank: rank }); });
   var winners = []; rows.filter(function (r) { return r.rank === 1; }).forEach(function (r) { if (r.cls && winners.indexOf(r.cls) < 0) winners.push(r.cls); });
   return { title: D.title, type: D.type, mode: 'raw', unit: '표', showScore: true, showCls: !!D.cls.length, prize: D.prize, question: D.question || '',
-    theme: RS.theme || '3d', dur: RS.dur || 60, opts: opts, ev: ev, rows: rows, winners: winners, total: total,
+    theme: RS.theme || 'run3d', dur: RS.dur || 60, opts: opts, ev: ev, rows: rows, winners: winners, total: total,
     t0: new Date(2026, 11, 15, 8, 40).getTime(), at: Date.now(), demo: kind };
 }
 function startDemo(kind) { stop(); RS.demo = kind; setRes(makeDemo(kind)); idle(); }
@@ -110,15 +117,15 @@ function idle() {
     bindDemo(); return;
   }
   var n = Object.keys(r.opts).length, can3d = !!S3() && n <= MAX_LANES;
-  var th = RS.theme === '3d' && !can3d ? 'run' : RS.theme;
+  var th = THEMES[RS.theme].kind && !can3d ? THEMES[RS.theme].alt : RS.theme;   // 3D 를 못 켜면 같은 종목 2D 로
   main().innerHTML = '<section class="wait fadein"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + '</p>' +
     (r.question ? '<p class="r-q">' + esc(r.question) + '</p>' : '') +
     '<h1>📺 개표방송</h1><p>총 <b>' + r.total + '</b>표 · ' + (r.mode === 'raw' ? '득표수 기준' : '설정 점수 기준') + '</p>' +
-    '<div class="th-pick" id="thPick">' + Object.keys(THEMES).map(function (k) {
-      var off = k === '3d' && !can3d;
+    '<div class="th-pick" id="thPick">' + Object.keys(THEMES).filter(function (k) { return !THEMES[k].hide; }).map(function (k) {
+      var off = !!THEMES[k].kind && !can3d;
       return '<button class="th' + (th === k ? ' on' : '') + '" data-th="' + k + '"' + (off ? ' disabled title="' + (n > MAX_LANES ? '후보가 10개를 넘으면 2D로 보여요' : '이 기기에서는 3D를 켤 수 없어요') + '"' : '') + '>' + THEMES[k].name + '</button>';
     }).join('') + '</div>' +
-    (RS.theme === '3d' && !can3d ? '<p class="note">' + (n > MAX_LANES ? '후보가 10개를 넘어서 2D 달리기로 보여 줄게요.' : '3D를 준비하는 중이거나 이 기기에서 켤 수 없어요 → 2D 달리기로 보여 줄게요.') + '</p>' : '') +
+    (THEMES[RS.theme].kind && !can3d ? '<p class="note">' + (n > MAX_LANES ? '후보가 10개를 넘어서 2D로 보여 줄게요.' : '3D를 준비하는 중이거나 이 기기에서 켤 수 없어요 → 2D로 보여 줄게요.') + '</p>' : '') +
     '<div class="dur-pick">개표 시간 ' + [30, 60, 90, 120].map(function (s) {
       return '<button class="du' + (RS.dur === s ? ' on' : '') + '" data-du="' + s + '">' + (s < 60 ? s + '초' : (s / 60) + '분') + '</button>';
     }).join('') + '</div>' +
@@ -126,7 +133,7 @@ function idle() {
   main().querySelectorAll('[data-th]').forEach(function (b) { b.onclick = function () { RS.theme = b.dataset.th; idle(); }; });
   main().querySelectorAll('[data-du]').forEach(function (b) { b.onclick = function () { RS.dur = Number(b.dataset.du); idle(); }; });
   $('go').onclick = function () { begin(th); };
-  $('skip').onclick = function () { RS.use3d = th === '3d'; finale(); };
+  $('skip').onclick = function () { RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; finale(); };
   bindDemo();
 }
 function bindDemo() {
@@ -143,11 +150,11 @@ function prep() {
 }
 function begin(th) {
   var P = prep(), r = RS.res;
-  RS.use3d = th === '3d' && !!S3();
+  RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run';
   if (RS.use3d) {
     document.body.className = 'rbody th-3d';
-    S3().show(true);   // show 가 body 에 s3d 를 붙인다
-    S3().ready(P.ids.map(function (id) { return shortName(r.opts[id]); }), P.ids.map(function (id) { return r.opts[id].no; }));
+    S3().show(true); S3().setTop(4);   // show 가 body 에 s3d 를 붙인다
+    S3().ready(P.ids.map(function (id) { return shortName(r.opts[id]); }), P.ids.map(function (id) { return r.opts[id].no; }), RS.kind);
   }
   var n = 3;
   (function step() {
@@ -176,13 +183,14 @@ function race(th, P) {
         var o = r.opts[id];
         return '<div class="lane" data-id="' + id + '" style="--c:' + color[id] + '">' +
           '<div class="ln-name"><span class="ln-rk"></span><b>' + esc(optName(o)) + '</b> <span>' + esc(o.title) + '</span>' + (o.cls ? '<small>' + esc(clsName(o.cls)) + '</small>' : '') + '</div>' +
-          '<div class="ln-road">' + (isBar ? '<i class="ln-fill"></i>' : '<i class="ln-trail"></i><span class="ln-mover">' + THEMES[th].ico + '</span>') + '</div>' +
+          '<div class="ln-road">' + (isBar ? '<i class="ln-fill"></i>' : '<i class="ln-trail"></i><span class="ln-mover">' + (THEMES[th].ico || '') + '</span>') + '</div>' +
           '<div class="ln-val"><b class="v"></b><small class="p"></small></div></div>';
       }).join('') + '</div>') +
     '<div class="ticker" id="ticker"></div>' +
     '<div class="lv-ctl"><button class="btn ghost sm" id="pause">⏸ 잠깐 멈춤</button><button class="btn ghost sm" id="fast">⏩ 결과로</button></div></section>';
 
   var laneEl = {}; main().querySelectorAll('.lane').forEach(function (el) { laneEl[el.dataset.id] = el; });
+  if (is3d) topFrom('.lv-prog');
   var cur = {}, shown = {}; ids.forEach(function (id) { cur[id] = 0; shown[id] = 0; });
   var done = 0, leader = '', started = performance.now(), pausedAt = 0, pausedTotal = 0, lastTick = '', lastLeadTick = 0, last3d = 0;
   var D = RS.dur * 1000, E = ev.length;
@@ -214,11 +222,17 @@ function race(th, P) {
     var s = document.createElement('span'); s.className = 'tk' + (hot ? ' hot' : ''); s.textContent = msg;
     t.prepend(s); while (t.children.length > 3) t.removeChild(t.lastChild);
   }
-  /** 3D 캐릭터 머리 위 이름표 */
-  function tag3d(id, rank, tot) {
-    var o = r.opts[id], v = shown[id], medal = cur[id] > 0 ? (rank === 0 ? '👑 ' : rank === 1 ? '🥈 ' : rank === 2 ? '🥉 ' : '') : '';
-    return '<b>' + medal + esc(shortName(o)) + '</b>' + (r.showScore || r.type === 'survey' ? '<i>' + valTxt(v) + '</i>' : '') +
-      (tot ? '<em>' + Math.round(cur[id] / tot * 1000) / 10 + '%</em>' : '');
+  /** 3D: 머리 위에는 짧게(메달 + 번호)만 — 옆 레인 이름표와 겹쳐 가리지 않게.
+      이름·표·득표율은 화면 아래 '레인 전광판'(plate3d)에 크게 */
+  function medalOf(id, rank) { return cur[id] > 0 ? (rank === 0 ? '👑' : rank === 1 ? '🥈' : rank === 2 ? '🥉' : '') : ''; }
+  function tag3d(id, rank) {
+    var o = r.opts[id], m = medalOf(id, rank);
+    return '<b>' + (m ? m + ' ' : '') + (r.type === 'survey' ? esc(String(o.title).slice(0, 4)) : o.no) + '</b>';
+  }
+  function plate3d(id, rank, tot) {
+    var o = r.opts[id], v = shown[id], m = medalOf(id, rank);
+    var pc = tot ? Math.round(cur[id] / tot * 1000) / 10 + '%' : '0%', sc = r.showScore || r.type === 'survey' ? valTxt(v) : '';
+    return '<b class="pn">' + (m ? m + ' ' : '<i class="rk">' + (rank + 1) + '</i>') + esc(shortName(o)) + '</b><span class="pv">' + (sc ? '<em>' + sc + '</em>' : '') + '<strong>' + pc + '</strong></span>';
   }
 
   function frame(now) {
@@ -244,7 +258,7 @@ function race(th, P) {
       if (now - last3d > 90) {   // 이름표 글은 1초에 열 번 정도만 바꿈(캐릭터 움직임은 stage3d 가 부드럽게)
         last3d = now;
         var lead = cur[order[0]] > 0 && (order.length < 2 || cur[order[0]] > cur[order[1]]) ? ids.indexOf(order[0]) : -1;
-        S3().race(ids.map(function (id) { return shown[id]; }), finalMax, ids.map(function (id) { return tag3d(id, rankOf[id], tot); }), lead, true);
+        S3().race(ids.map(function (id) { return shown[id]; }), finalMax, ids.map(function (id) { return tag3d(id, rankOf[id]); }), lead, true, ids.map(function (id) { return plate3d(id, rankOf[id], tot); }));
       }
     } else {
       if (!fixedLanes && now - lastSort > 800) { shownOrder = order; lastSort = now; }
@@ -269,7 +283,7 @@ function race(th, P) {
     $('clock').textContent = done ? clockText(ev[done - 1]) + ' 표까지' : '';
     if (p >= 1 && done >= E && ids.every(function (id) { return Math.abs(shown[id] - cur[id]) < 0.02; })) {
       RS.playing = false;
-      if (is3d) { var l2 = ids.indexOf(order[0]); S3().race(ids.map(function (id) { return cur[id]; }), finalMax, ids.map(function (id) { return tag3d(id, rankOf[id], tot); }), l2, false); }
+      if (is3d) { var l2 = ids.indexOf(order[0]); S3().race(ids.map(function (id) { return cur[id]; }), finalMax, ids.map(function (id) { return tag3d(id, rankOf[id]); }), l2, false, ids.map(function (id) { return plate3d(id, rankOf[id], tot); })); }
       setTimeout(function () { if (!RS.playing && $('ticker')) finale(); }, 2200);
       tick('🏁 개표 완료!', true);
       return;
@@ -300,7 +314,7 @@ function finale() {
     rk.forEach(function (id, i) { if (P.final[id] !== prev) { k = i + 1; prev = P.final[id]; } rankOf[id] = k; });
     document.body.className = 'rbody th-3d';
     S3().show(true);   // show 가 body 에 s3d 를 붙인다
-    S3().ready(P.ids.map(function (id) { return shortName(r.opts[id]); }), P.ids.map(function (id) { return r.opts[id].no; }));
+    S3().ready(P.ids.map(function (id) { return shortName(r.opts[id]); }), P.ids.map(function (id) { return r.opts[id].no; }), RS.kind || 'run');
     var top = [], rest = [];
     rk.forEach(function (id) {
       var i = P.ids.indexOf(id), o = r.opts[id], rr = rankOf[id];
@@ -326,6 +340,7 @@ function finale() {
       '<div class="center-row2"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button></div></section>';
   }
   $('again').onclick = function () { stop(); idle(); };
+  if (use3d) topFrom('.winner.slim');
   fx();
 }
 

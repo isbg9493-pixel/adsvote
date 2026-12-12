@@ -231,7 +231,7 @@ function tabResult() {
       '<p class="hint">공개하면 <b>결과 페이지(result.html)</b>에서 표가 들어온 시간 순서대로 개표방송처럼 다시 보여 줘요. 투표를 닫고 공개하는 것을 추천해요.</p>' +
       '<div class="row pubrow">' +
         '<label>기준 <select id="pMode"><option value="score">' + esc(scoreName()) + '</option><option value="raw">단순 득표</option></select></label>' +
-        '<label>연출 <select id="pTheme"><option value="3d">🏟️ 3D 운동장 달리기</option><option value="run">🏃 2D 달리기</option><option value="bar">📺 방송 막대</option><option value="swim">🏊 수영</option><option value="car">🏎️ 자동차</option></select></label>' +
+        '<label>연출 <select id="pTheme"><option value="run3d">🏃 3D 달리기</option><option value="swim3d">🏊 3D 수영</option><option value="car3d">🏎️ 3D 자동차</option><option value="bar">📺 방송 막대</option><option value="run">🏃 2D 달리기</option></select></label>' +
         '<label>개표 시간 <select id="pDur"><option value="30">30초</option><option value="60" selected>1분</option><option value="90">1분 30초</option><option value="120">2분</option></select></label>' +
         '<label>마지막 순위표 <select id="pTop"><option value="3">3위까지</option><option value="5">5위까지</option><option value="0">전체</option></select></label>' +
         '<label class="ck"><input type="checkbox" id="pScore" checked> 점수 보이기</label>' +
@@ -241,7 +241,7 @@ function tabResult() {
       (pub ? '<button class="btn danger" id="pOff">공개 내리기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html')) + '">결과 페이지 열기 ↗</a>' : '') +
       '<button class="btn ghost" id="csv">📥 CSV 내려받기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { demo: '1' })) + '">🧪 샘플로 개표방송 미리보기 ↗</a></div>' +
       (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '설정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' : '') + '</div>';
-  if (pub) { $('pTheme').value = pub.theme || '3d'; $('pDur').value = String(pub.dur || 60); }
+  if (pub) { $('pTheme').value = ({ '3d': 'run3d', swim: 'swim3d', car: 'car3d' })[pub.theme] || pub.theme || 'run3d'; $('pDur').value = String(pub.dur || 60); }
 
   $('pGo').onclick = function () { publish(R); };
   if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.remove('public/result').then(function () { toast('공개를 내렸어요.'); }); };

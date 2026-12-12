@@ -19,7 +19,7 @@
 .cd{min-height:88vh;display:flex;align-items:center;justify-content:center;font-size:clamp(160px,30vw,360px);font-weight:900;color:var(--yellow)}
 
 /* ── 개표 화면 공통 ── */
-.live{display:flex;flex-direction:column;gap:1.4vh;min-height:92vh}
+.live{display:flex;flex-direction:column;gap:1.4vh;height:94vh}
 .lv-head{display:flex;align-items:center;gap:14px}
 .lv-badge{background:#e11d2e;color:#fff;font-weight:900;padding:6px 12px;border-radius:8px;font-size:clamp(14px,1.4vw,20px);animation:blink 1.2s infinite}
 @keyframes blink{50%{opacity:.55}}
@@ -30,18 +30,19 @@
 .lv-prog b{color:var(--yellow);font-size:1.3em;font-variant-numeric:tabular-nums}
 .lv-bar{flex:1;height:12px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;display:block}
 .lv-bar>i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--yellow),#ff7a00);border-radius:99px}
-.track{position:relative;height:calc(var(--lanes) * min(9vh,84px));border-radius:18px;overflow:hidden}
-.lane{position:absolute;left:0;right:0;top:0;height:calc(100% / var(--lanes));display:grid;grid-template-columns:minmax(180px,26%) 1fr minmax(110px,10%);align-items:center;gap:12px;padding:0 14px;transition:transform .6s cubic-bezier(.3,.8,.3,1),opacity .4s}
-.ln-name{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:clamp(15px,1.6vw,24px);white-space:nowrap;overflow:hidden}
+/* 2D 레인: 남는 화면을 다 쓰고(다 같이 보는 TV), 글자·아이콘은 한 줄 높이에 맞춰 커진다(cqh = 트랙 높이의 1%) */
+.track{position:relative;flex:1 1 auto;min-height:40vh;border-radius:18px;overflow:hidden;container-type:size}
+.lane{position:absolute;left:0;right:0;top:0;height:calc(100% / var(--lanes));display:grid;grid-template-columns:minmax(200px,28%) 1fr minmax(140px,13%);align-items:center;gap:1.4vw;padding:0 1.4vw;transition:transform .6s cubic-bezier(.3,.8,.3,1),opacity .4s}
+.ln-name{display:flex;align-items:baseline;gap:.4em;min-width:0;font-size:clamp(16px,min(calc(30cqh / var(--lanes)),3.4vw),64px);white-space:nowrap;overflow:hidden}
 .ln-name>span:not(.ln-rk){overflow:hidden;text-overflow:ellipsis}
 .ln-name small{opacity:.7;font-size:.75em}
 .ln-rk{flex:none;width:1.7em;height:1.7em;border-radius:50%;background:rgba(255,255,255,.15);display:inline-flex;align-items:center;justify-content:center;font-weight:900;font-size:.85em;align-self:center}
 .lane.lead .ln-rk{background:var(--yellow);color:#3a2800}
 .ln-road{position:relative;height:72%;border-radius:12px;overflow:visible}
 .ln-val{text-align:right;line-height:1.1}
-.ln-val .v{display:block;font-size:clamp(18px,2vw,30px);font-variant-numeric:tabular-nums}
-.ln-val .p{opacity:.75;font-size:clamp(13px,1.2vw,18px);font-variant-numeric:tabular-nums}
-.ticker{display:flex;flex-direction:column;gap:6px;min-height:3.6em;font-size:clamp(16px,1.6vw,24px);font-weight:800}
+.ln-val .v{display:block;font-size:clamp(18px,min(calc(32cqh / var(--lanes)),3.6vw),70px);font-variant-numeric:tabular-nums}
+.ln-val .p{opacity:.75;font-size:clamp(13px,min(calc(20cqh / var(--lanes)),2.4vw),44px);font-variant-numeric:tabular-nums}
+.ticker{display:flex;flex-direction:column;gap:4px;height:calc(3 * 1.3em + 8px);line-height:1.3;overflow:hidden;font-size:clamp(16px,1.6vw,26px);font-weight:800;flex:none}
 .tk{animation:tk .4s ease both;opacity:.85}
 .tk:first-child{opacity:1}
 .tk.hot{color:var(--yellow)}
@@ -56,12 +57,14 @@
 .ln-fill{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:12px;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 70%,#000),var(--c));box-shadow:0 0 18px color-mix(in srgb,var(--c) 55%,transparent);transition:width .25s linear}
 .th-bar .lane.lead .ln-fill{animation:glow 1s infinite alternate}
 @keyframes glow{to{filter:brightness(1.25)}}
-.th-bar .ln-val .p{font-size:clamp(18px,1.8vw,28px);opacity:1;color:var(--yellow);font-weight:900}
+.th-bar .ln-val .p{font-size:clamp(18px,min(calc(30cqh / var(--lanes)),3.4vw),66px);opacity:1;color:var(--yellow);font-weight:900}
+.th-bar .ln-road{height:78%}
+.th-bar .ln-val .v{opacity:.9;font-size:clamp(14px,min(calc(20cqh / var(--lanes)),2.4vw),44px)}   /* 막대: 득표율이 주인공, 표 수는 작게 */
 
 /* 레인 공통: 움직이는 아이콘 + 지나간 자국 + 결승선 */
 .lane{--x:0}
-.ln-trail{position:absolute;left:0;top:50%;height:22%;transform:translateY(-50%);width:calc(var(--x) * (100% - 54px) + 20px);border-radius:99px;background:var(--c);opacity:.55}
-.ln-mover{position:absolute;top:50%;left:calc(var(--x) * (100% - 54px));transform:translateY(-50%) scaleX(-1);font-size:clamp(30px,3.6vw,52px);line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))}
+.ln-trail{position:absolute;left:0;top:50%;height:22%;transform:translateY(-50%);width:calc(var(--x) * (100% - 5cqh) + 2cqh);border-radius:99px;background:var(--c);opacity:.55}
+.ln-mover{position:absolute;top:50%;left:calc(var(--x) * (100% - 1.2em));transform:translateY(-50%) scaleX(-1);font-size:clamp(30px,min(calc(52cqh / var(--lanes)),7vw),120px);line-height:1;filter:drop-shadow(0 3px 4px rgba(0,0,0,.4))}
 .lane.lead .ln-mover{animation:bob .35s infinite alternate}
 @keyframes bob{to{margin-top:-6px}}
 .th-run .ln-road::after,.th-swim .ln-road::after,.th-car .ln-road::after{content:"";position:absolute;right:0;top:-14%;bottom:-14%;width:14px;background:repeating-conic-gradient(#fff 0 25%,#111 0 50%) 0 0/14px 14px;opacity:.9}
@@ -128,11 +131,20 @@ body.s3d-tight .s3-tag.big i{font-size:clamp(18px,2vw,38px)}
 body.s3d-tight .s3-tag.mid b{font-size:clamp(13px,1.2vw,22px)}
 body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
 /* 3D 위 HUD: 위쪽 띠만 쓰고 운동장은 비워 둠 */
-.live.l3d{min-height:94vh}
+.live.l3d{height:auto;min-height:0;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px;align-items:stretch}
+.live.l3d .lv-q{grid-column:1/-1}
+.live.l3d .lv-title{font-size:clamp(20px,2.2vw,34px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.live.l3d .lv-head{min-width:0}
+.live.l3d .lv-head{padding:8px 16px}
+.live.l3d .lv-prog{padding:8px 16px}
 .live.l3d .lv-head,.live.l3d .lv-prog,.live.l3d .lv-q{background:rgba(11,20,64,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:16px;padding:10px 16px}
 .live.l3d .lv-title{font-family:var(--display);font-weight:400;text-shadow:0 2px 0 rgba(0,0,0,.4)}
-.live.l3d .ticker{position:fixed;left:3vw;bottom:3vh;min-height:0;text-shadow:0 2px 0 var(--ink),0 0 12px rgba(11,20,64,.95)}
-.live.l3d .lv-ctl{position:fixed;right:3vw;bottom:3vh}
+.live.l3d .ticker{position:fixed;left:3vw;top:calc(3vh + 64px);height:auto;max-width:30vw;font-size:clamp(14px,1.3vw,22px);text-shadow:0 2px 0 var(--ink),0 0 12px rgba(11,20,64,.95)}
+.live.l3d .tk:nth-child(n+3){display:none}   /* 3D: 알림은 두 줄만(도착 아치를 덜 가리게) */
+/* 달리는 중 이름표는 한 단계 작게 — 옆 레인끼리 덜 부딪히게 */
+.s3-tag.rc b{font-size:clamp(12px,1vw,19px)}
+.s3-tag.rc i{font-size:clamp(14px,1.45vw,28px)}
+.live.l3d .lv-ctl{position:fixed;right:3vw;top:calc(3vh + 64px)}
 .live.l3d .lv-ctl .btn{background:rgba(11,20,64,.6)}
 .cd.cd3{min-height:auto;margin-top:6vh;font-size:clamp(120px,22vh,260px);text-shadow:0 6px 0 rgba(0,0,0,.45),0 0 30px rgba(11,20,64,.9);font-family:var(--display);font-weight:400}
 /* 3D 마지막: 위쪽 1위 띠 + 아래 시상대 */
@@ -148,3 +160,13 @@ body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
 .demo-pick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:22px;font-weight:800;font-size:16px;opacity:.9}
 .note{font-size:16px!important;color:var(--yellow);margin:0!important}
 .th:disabled{opacity:.35}
+
+/* 레인 전광판 (3D 개표 중, 화면 맨 아래 레인마다 한 칸) */
+.s3-plate{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 6px 8px;border-radius:12px;background:rgba(11,20,64,.86);border-top:5px solid var(--c);box-shadow:0 6px 18px rgba(0,0,0,.35);color:#fff;text-align:center;will-change:transform;overflow:hidden}
+.s3-plate .pn{display:block;max-width:100%;font-size:clamp(12px,1.15vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.s3-plate .pn .rk{font-style:normal;display:inline-block;min-width:1.4em;border-radius:99px;background:rgba(255,255,255,.18);margin-right:.25em;font-size:.85em}
+.s3-plate .pv{display:flex;flex-direction:column;align-items:center;line-height:1.08}   /* 표 · 득표율을 늘 두 줄로(칸 높이가 같게) */
+.s3-plate .pv em{font-style:normal;font-family:var(--display);font-size:clamp(15px,1.5vw,30px)}
+.s3-plate .pv strong{font-family:var(--display);font-weight:400;color:var(--yellow);font-size:clamp(18px,2vw,40px)}
+.s3-plate.lead{background:rgba(70,52,0,.9);box-shadow:0 0 0 3px var(--sun),0 6px 18px rgba(0,0,0,.35)}
+.s3-tag.rc b{font-size:clamp(13px,1.1vw,20px);padding:.05em .55em}
