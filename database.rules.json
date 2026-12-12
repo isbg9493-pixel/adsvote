@@ -140,6 +140,9 @@
           },
           "$other": {
             ".validate": false
+          },
+          "secs": {
+            ".validate": "newData.isString() && newData.val().length <= 120"
           }
         },
         "groups": {
@@ -206,6 +209,9 @@
             },
             "$other": {
               ".validate": false
+            },
+            "sec": {
+              ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 5"
             }
           }
         },
@@ -223,19 +229,19 @@
                 ".validate": false
               },
               "p1": {
-                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 1)"
               },
               "p2": {
-                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 2)"
               },
               "p3": {
-                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 3)"
               },
               "p4": {
-                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 4)"
               },
               "p5": {
-                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+                ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 5)"
               }
             }
           }
@@ -266,19 +272,19 @@
               ".validate": false
             },
             "p1": {
-              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 1)"
             },
             "p2": {
-              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 2)"
             },
             "p3": {
-              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 3)"
             },
             "p4": {
-              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 4)"
             },
             "p5": {
-              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists()"
+              ".validate": "newData.isString() && newData.val().matches(/^w[0-9a-z]{2,16}$/) && root.child('polls/' + $p + '/works/' + newData.val()).exists() && (!root.child('polls/' + $p + '/config/secs').exists() || root.child('polls/' + $p + '/works/' + newData.val() + '/sec').val() === 5)"
             }
           }
         },
@@ -386,7 +392,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261213m'",
+        ".read": "$v === 'r20261213s'",
         ".write": false
       }
     }

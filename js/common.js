@@ -77,6 +77,8 @@ function fbFail(err) {
    투표 종류
    pick  : 정해진 개수(1~5)만큼 고르기 (작품 투표 등)
    elect : 선거 — 후보 1명, 화면에 '기호 ○번', 기본 비밀투표(관리자 화면에도 누가 누구를 골랐는지 안 보임)
+           부문 선거(config.secs = '차기 6학년,차기 5학년'): 부문마다 1명씩 → 고를 개수 = 부문 수.
+           후보마다 works.sec = 부문 번호(1부터). 표의 p1 = 1부문 후보, p2 = 2부문 후보 …(규칙이 확인)
    rank  : 순위 매기기 — 고른 순서대로 1위·2위… 순위 점수
    survey: 설문 — 질문 하나에 보기 고르기(찬반·객관식), 결과는 % 위주
    ──────────────────────────────────────────────────────────── */
@@ -95,22 +97,31 @@ var DEFAULT_TOL = 2;
 function cfgOf(c) {
   c = c || {};
   var type = TYPES[c.type] ? c.type : 'pick';
-  var pick = type === 'elect' ? 1 : Math.max(1, Math.min(MAX_PICK, Math.floor(Number(c.pick) || (type === 'survey' ? 1 : 2))));
+  var secs = type === 'elect' ? secsOf(c.secs) : [];
+  var pick = type === 'elect' ? Math.max(1, secs.length) : Math.max(1, Math.min(MAX_PICK, Math.floor(Number(c.pick) || (type === 'survey' ? 1 : 2))));
   var pts = String(c.rankPts || '').split(/[^0-9.]+/).map(Number).filter(function (x) { return x > 0; });
   if (type === 'rank') { while (pts.length < pick) pts.push(Math.max(1, pick - pts.length)); pts = pts.slice(0, pick); }
   else pts = [];
   return {
     title: c.title || '우리 학교 투표',
     open: !!c.open, type: type, T: TYPES[type], pick: pick, pts: pts,
+    secs: secs,                                                    // 부문 이름들(부문 선거일 때만 2개 이상, 아니면 [])
     self: c.self === undefined ? type === 'pick' : !!c.self,      // 자기 반 몰표 보정 (예전 설정은 켜짐)
     tol: Number(c.tol) > 0 ? Number(c.tol) : DEFAULT_TOL,
     useW: !!c.useW,                                                // 그룹별 가중치
     secret: c.secret === undefined ? type === 'elect' : !!c.secret,
     question: c.question || '',
-    prize: c.prize === undefined ? '🍪 학급 전체에 간식을 드려요!' : String(c.prize),
+    prize: c.prize === undefined ? (type === 'elect' ? '🎉 당선을 축하해요!' : '🍪 학급 전체에 간식을 드려요!') : String(c.prize),
     keyAt: c.keyAt || 0
   };
 }
+/** 부문 글 '차기 6학년, 차기 5학년' → ['차기 6학년','차기 5학년'] (2~5개일 때만 부문 선거) */
+function secsOf(t) {
+  var a = String(t || '').split(/[,\n]/).map(function (x) { return x.trim().slice(0, 20); }).filter(Boolean).slice(0, MAX_PICK);
+  return a.length >= 2 ? a : [];
+}
+/** 후보의 부문 번호(1부터, 없으면 0) */
+function secOf(w) { var n = Math.floor(Number(w && w.sec) || 0); return n > 0 ? n : 0; }
 /** 순위 점수 문자열 기본값: 3개면 "3,2,1" */
 function defaultPts(k) { var a = []; for (var i = k; i >= 1; i--) a.push(i); return a.join(','); }
 
@@ -203,6 +214,7 @@ function calcScores(works, ballots, tallies, opt) {
   var tol = Number(opt.tol) > 0 ? Number(opt.tol) : DEFAULT_TOL;
   var pts = opt.pts && opt.pts.length ? opt.pts : null;
   var pick = opt.pick || 2;
+  var nSec = opt.secs || 0;   // 부문 선거: 부문 수(표의 i번째 = i+1 부문 후보여야 함), 순위·1위도 부문마다
 
   var ids = Object.keys(works);
   var totalWorks = ids.length;
@@ -213,7 +225,7 @@ function calcScores(works, ballots, tallies, opt) {
   var flat = [];
   ballots.forEach(function (b) {
     var p = (b && b.picks) || [];
-    var seen = {}, ok = p.length === pick && p.every(function (id) { if (seen[id] || !works[id]) return false; seen[id] = 1; return true; });
+    var seen = {}, ok = p.length === pick && p.every(function (id, i) { if (seen[id] || !works[id] || (nSec && secOf(works[id]) !== i + 1)) return false; seen[id] = 1; return true; });
     if (!ok) return;                                                 // 비정상 투표는 빼고 센다
     var w = opt.useW ? (Number(b.w) > 0 ? Number(b.w) : 1) : 1;
     p.forEach(function (id, i) { flat.push({ from: b.cls || '', to: id, n: 1, base: (pts ? pts[i] : 1) * w, at: b.at || 0 }); });
@@ -247,7 +259,7 @@ function calcScores(works, ballots, tallies, opt) {
   var rows = {};
   ids.forEach(function (id) {
     var w = works[id];
-    rows[id] = { id: id, no: w.no, title: w.title, cls: w.cls || '', raw: 0, score: 0, own: 0, other: 0 };
+    rows[id] = { id: id, no: w.no, title: w.title, cls: w.cls || '', sec: secOf(w), raw: 0, score: 0, own: 0, other: 0 };
   });
   var events = [];
   flat.forEach(function (f) {
@@ -260,19 +272,21 @@ function calcScores(works, ballots, tallies, opt) {
   events.sort(function (a, b) { return a[0] - b[0]; });
   var list = ids.map(function (id) { var r = rows[id]; r.score = Math.round(r.score * 100) / 100; r.adj = r.score; return r; });
 
-  /* 4) 순위: 점수 높은 순, 같으면 작품 번호 순. 같은 점수는 같은 등수(1,1,3) */
+  /* 4) 순위: 점수 높은 순, 같으면 작품 번호 순. 같은 점수는 같은 등수(1,1,3)
+        부문 선거는 부문마다 따로 1위부터(부문 순서대로 이어 붙임) */
   function ranked(key) {
-    var arr = list.slice().sort(function (a, b) { return b[key] - a[key] || a.no - b.no; });
-    var out = [], prev = null, rank = 0;
+    var arr = list.slice().sort(function (a, b) { return (nSec ? a.sec - b.sec : 0) || b[key] - a[key] || a.no - b.no; });
+    var out = [], prev = null, rank = 0, sec = -1, start = 0;
     arr.forEach(function (r, i) {
-      if (prev === null || r[key] !== prev) { rank = i + 1; prev = r[key]; }
-      out.push({ id: r.id, no: r.no, title: r.title, cls: r.cls, score: r[key], rank: rank });
+      if (nSec && r.sec !== sec) { sec = r.sec; start = i; prev = null; }
+      if (prev === null || r[key] !== prev) { rank = i - start + 1; prev = r[key]; }
+      out.push({ id: r.id, no: r.no, title: r.title, cls: r.cls, sec: r.sec, score: r[key], rank: rank });
     });
     return out;
   }
   function winners(rk) {
-    if (!rk.length || !(rk[0].score > 0)) return { works: [], classes: [] };
-    var top = rk.filter(function (r) { return r.rank === 1; });
+    var top = rk.filter(function (r) { return r.rank === 1 && r.score > 0; });
+    if (!top.length) return { works: [], classes: [] };
     var cs = []; top.forEach(function (r) { if (r.cls && cs.indexOf(r.cls) < 0) cs.push(r.cls); });
     return { works: top, classes: cs };
   }
@@ -286,5 +300,5 @@ function calcScores(works, ballots, tallies, opt) {
 
 /* node 시험용 (브라우저에서는 무시) */
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { calcScores: calcScores, parseYT: parseYT, staffCls: staffCls, clsName: clsName, clsSort: clsSort, cfgOf: cfgOf, picksOf: picksOf };
+  module.exports = { calcScores: calcScores, secsOf: secsOf, secOf: secOf, parseYT: parseYT, staffCls: staffCls, clsName: clsName, clsSort: clsSort, cfgOf: cfgOf, picksOf: picksOf };
 }

@@ -54,4 +54,16 @@ const { picksOf, cfgOf } = require('../js/common.js');
 assert.deepEqual(picksOf({ a: 'x', b: 'y' }), ['x', 'y']); assert.deepEqual(picksOf({ p1: 'x', p2: 'y', p3: 'z' }), ['x', 'y', 'z']);
 assert.equal(cfgOf({}).pick, 2); assert.equal(cfgOf({ type: 'elect', pick: 3 }).pick, 1); assert.deepEqual(cfgOf({ type: 'rank', pick: 3 }).pts, [3, 2, 1]);
 assert.equal(cfgOf({ type: 'elect' }).secret, true); assert.equal(cfgOf({}).self, true);
+// 부문 선거: 6학년 부문(1) 1명 + 5학년 부문(2) 1명, 순위·1위는 부문마다
+assert.deepEqual(cfgOf({ type: 'elect', secs: '차기 6학년, 차기 5학년' }).secs, ['차기 6학년', '차기 5학년']);
+assert.equal(cfgOf({ type: 'elect', secs: '차기 6학년, 차기 5학년' }).pick, 2);
+assert.equal(cfgOf({ type: 'elect', secs: '하나뿐' }).pick, 1);
+const SW = { x1: { no: 1, sec: 1 }, x2: { no: 2, sec: 1 }, y1: { no: 1, sec: 2 }, y2: { no: 2, sec: 2 } };
+const se = calcScores(SW, [
+  { cls: '', picks: ['x1', 'y2'], at: 1 }, { cls: '', picks: ['x1', 'y1'], at: 2 }, { cls: '', picks: ['x2', 'y2'], at: 3 },
+  { cls: '', picks: ['y1', 'x1'], at: 4 }   // 부문 순서가 틀린 표는 뺌
+], [{ cls: '1-1', counts: { x2: 5, y1: 2 }, at: 5 }], { pick: 2, secs: 2, self: false });
+assert.equal(se.totalVotes, 6 + 7);
+assert.deepEqual(se.raw.map(r => [r.id, r.rank]), [['x2', 1], ['x1', 2], ['y1', 1], ['y2', 2]]);
+assert.deepEqual(se.rawWin.works.map(r => r.id), ['x2', 'y1']);
 console.log('✅ 모두 통과');

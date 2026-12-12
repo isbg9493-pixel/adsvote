@@ -127,7 +127,10 @@ function refresh(k) {
 }
 
 function isOpen() { return C().open; }
-function workIds() { return Object.keys(V.works || {}).sort(function (a, b) { return V.works[a].no - V.works[b].no; }); }
+function workIds() { return Object.keys(V.works || {}).sort(function (a, b) { return secOf(V.works[a]) - secOf(V.works[b]) || V.works[a].no - V.works[b].no; }); }
+/** 부문 선거면 부문 이름들, 아니면 [] */
+function SECS() { return C().secs; }
+function secName(id) { var k = secOf(V.works[id]); return SECS()[k - 1] || ''; }
 function setWho(t) { $('who').textContent = t || ''; }
 function hideBar() { $('bar').classList.add('hidden'); $('bar').innerHTML = ''; }
 function groupIds() { return Object.keys(V.groups || {}).sort(function (a, b) { return (V.groups[a].o || 0) - (V.groups[b].o || 0); }); }
@@ -137,7 +140,7 @@ function groupCls(gid) {
   return Object.keys(g.cls || {}).filter(function (c) { return V.classes[c] && V.classes[c].mode === mode; }).sort(clsSort);
 }
 function lbl(no) { return optLabel(C().type, no); }
-function needWord() { var c = C(); return c.type === 'elect' ? '후보 1명' : c.type === 'survey' ? (c.pick > 1 ? '보기 ' + c.pick + '개' : '보기 1개') : c.T.opt + ' ' + c.pick + '개'; }
+function needWord() { var c = C(); return c.type === 'elect' ? (c.secs.length ? c.secs.join('·') + ' 후보 1명씩' : '후보 1명') : c.type === 'survey' ? (c.pick > 1 ? '보기 ' + c.pick + '개' : '보기 1개') : c.T.opt + ' ' + c.pick + '개'; }
 
 /* ───────── 처음 화면 ───────── */
 function home() {
@@ -268,7 +271,9 @@ function voteScreen() {
     ? '<h2 class="h2 q2">' + esc(c.question || '하나를 골라 주세요') + '</h2>' + (c.pick > 1 ? '<p class="muted center">보기 <b>' + c.pick + '개</b>를 골라 주세요</p>' : '')
     : c.type === 'rank'
       ? '<h2 class="h2">좋은 순서대로 <b class="hl">' + c.pick + '개</b>를 골라 주세요</h2>'
-      : '<h2 class="h2">마음에 드는 ' + esc(c.T.opt) + ' <b class="hl">' + (c.type === 'elect' ? '1명' : c.pick + '개') + '</b>를 골라 주세요</h2>';
+      : c.secs.length
+        ? '<h2 class="h2">' + c.secs.map(function (x) { return '<b class="hl">' + esc(x) + '</b>'; }).join(' · ') + '<br>부문마다 후보 <b class="hl">1명씩</b>, 모두 ' + c.pick + '명을 골라 주세요</h2>'
+        : '<h2 class="h2">마음에 드는 ' + esc(c.T.opt) + ' <b class="hl">' + (c.type === 'elect' ? '1명' : c.pick + '개') + '</b>를 골라 주세요</h2>';
   var tips = [];
   if (anyVideo()) tips.push('영상을 눌러 끝까지 보고 골라요.');
   if (c.type === 'rank') tips.push('<b>처음 고른 것이 1위</b>예요. 1위 ' + c.pts.map(function (p, i) { return (i + 1) + '위 ' + p + '점'; }).join(' · ') + '.');
@@ -290,10 +295,20 @@ function mediaHTML(wk, id, badge) {
   return '<div class="wk-thumb num"><span class="bignum">' + wk.no + '</span>' + badge + '</div>';
 }
 function drawWorks() {
-  var c = C(), plain = c.type === 'survey' && !anyMedia();
+  var c = C(), plain = c.type === 'survey' && !anyMedia(), lastSec = -1;
   $('gw').innerHTML = V.order.map(function (id) {
+    // 부문 선거: 부문이 바뀌는 곳에 제목 줄(그리드 한 줄 전체)
+    var head = '';
+    if (c.secs.length && secOf(V.works[id]) !== lastSec) {
+      lastSec = secOf(V.works[id]);
+      var picked = V.picks.some(function (x) { return secOf(V.works[x]) === lastSec; });
+      head = '<h3 class="sec-h">' + (picked ? '✅ ' : '🗳️ ') + esc(c.secs[lastSec - 1] || '부문 없음') + ' <small>후보 1명 고르기</small></h3>';
+    }
+    return head + card(id);
+  }).join('');
+  function card(id) {
     var wk = V.works[id], at = V.picks.indexOf(id), on = at >= 0;
-    var badgeTxt = c.type === 'rank' ? (at + 1) + '위' : String(at + 1);
+    var badgeTxt = c.type === 'rank' ? (at + 1) + '위' : c.secs.length ? '✓' : String(at + 1);
     var badge = on ? '<span class="badge' + (c.type === 'rank' ? ' rk' : '') + '">' + badgeTxt + '</span>' : '';
     if (plain) {
       return '<button class="opt' + (on ? ' on' : '') + '" data-pick="' + id + '"><span class="opt-no">' + wk.no + '</span><span class="opt-t">' + esc(wk.title) + '</span>' +
@@ -303,7 +318,7 @@ function drawWorks() {
       '<div class="wk-b"><div class="wk-no">' + esc(lbl(wk.no)) + '</div><div class="wk-t">' + esc(wk.title) + '</div>' +
       (wk.desc ? '<div class="wk-d">' + esc(wk.desc) + '</div>' : '') +
       '<button class="pick' + (on ? ' on' : '') + '" data-pick="' + id + '">' + (on ? (c.type === 'rank' ? '✅ ' + badgeTxt + ' (빼기)' : '✅ 골랐어요') : '☆ 고르기') + '</button></div></article>';
-  }).join('');
+  }
   $('gw').querySelectorAll('[data-play]').forEach(function (b) {
     b.onclick = function () { openPlayer(V.order, V.order.indexOf(b.dataset.play), { onPick: togglePick, isPicked: function (id) { return V.picks.indexOf(id) >= 0; } }); };
   });
@@ -312,6 +327,13 @@ function drawWorks() {
 function togglePick(id) {
   var c = C(), i = V.picks.indexOf(id);
   if (i >= 0) V.picks.splice(i, 1);
+  else if (c.secs.length) {
+    // 부문 선거: 같은 부문에서 고른 것은 바꾸고, 부문 순서대로 둔다(표의 p1 = 1부문 …)
+    var k = secOf(V.works[id]);
+    if (!k || k > c.secs.length) { toast('이 후보는 부문이 정해지지 않았어요. 선생님께 알려 주세요.'); return false; }
+    V.picks = V.picks.filter(function (x) { return secOf(V.works[x]) !== k; }).concat([id])
+      .sort(function (a, b) { return secOf(V.works[a]) - secOf(V.works[b]); });
+  }
   else {
     if (c.pick === 1) V.picks = [id];                    // 하나만 고르는 투표는 바로 바꿔 고르기
     else if (V.picks.length >= c.pick) {
@@ -325,7 +347,13 @@ function togglePick(id) {
 function drawBar() {
   var c = C(), bar = $('bar'); bar.classList.remove('hidden');
   var chips = [];
-  for (var i = 0; i < c.pick; i++) {
+  if (c.secs.length) {
+    c.secs.forEach(function (nm, j) {
+      var id = V.picks.filter(function (x) { return secOf(V.works[x]) === j + 1; })[0];
+      chips.push(id ? '<span class="chip on">' + esc(nm) + ' ' + esc(lbl(V.works[id].no)) + '</span>' : '<span class="chip">' + esc(nm) + ' 아직</span>');
+    });
+  }
+  for (var i = 0; i < c.pick && !c.secs.length; i++) {
     var id = V.picks[i], head = c.type === 'rank' ? (i + 1) + '위' : (c.pick > 1 ? (i + 1) + '.' : '');
     chips.push(id ? '<span class="chip on">' + head + ' ' + esc(lbl(V.works[id].no)) + '</span>' : '<span class="chip">' + head + ' 아직</span>');
   }
@@ -339,7 +367,7 @@ function confirmVote() {
     '<div class="cf' + (c.pick === 1 ? ' one' : '') + '">' + V.picks.map(function (id, i) {
       var w = V.works[id];
       var pic = w.yt ? '<img src="' + ytThumb(w.yt) + '" alt="">' : w.img ? '<img src="' + esc(w.img) + '" alt="">' : '<div class="cf-num">' + w.no + '</div>';
-      return '<div class="cf-w">' + pic + '<b>' + (c.type === 'rank' ? (i + 1) + '위 · ' : '') + esc(lbl(w.no)) + '</b><span>' + esc(w.title) + '</span></div>';
+      return '<div class="cf-w">' + pic + '<b>' + (c.type === 'rank' ? (i + 1) + '위 · ' : '') + (c.secs.length ? esc(secName(id)) + ' · ' : '') + esc(lbl(w.no)) + '</b><span>' + esc(w.title) + '</span></div>';
     }).join('') + '</div>' +
     '<p class="hint center">한 번 투표하면 바꿀 수 없어요.</p>' +
     '<div class="row center-row"><button class="btn ghost" id="cNo">다시 고르기</button><button class="btn main big" id="cYes">🗳️ 투표하기</button></div>');
@@ -401,7 +429,9 @@ function tallyScreen(cls) {
   var ids = workIds(), n = cl.n, hands = c.type === 'rank' ? 1 : c.pick, max = n * hands;
   var cnt = {}; ids.forEach(function (id) { cnt[id] = 0; });
   var how = c.type === 'rank' ? '학생 한 명이 <b>가장 좋은 1개</b>에만 손을 들어요(1위 점수로 계산).'
-    : '학생 한 명이 <b>' + hands + '개</b>에 손을 들어요.';
+    : c.secs.length ? '학생 한 명이 <b>부문마다 1명</b>에게 손을 들어요(부문마다 합계 최대 ' + n + '표).'
+      : '학생 한 명이 <b>' + hands + '개</b>에 손을 들어요.';
+  var lastSec = -1;
   main().innerHTML = '<section class="fadein"><h2 class="h2">' + esc(clsName(cls)) + ' · 손 든 학생 수</h2>' +
     (c.type === 'survey' && c.question ? '<p class="q center">' + esc(c.question) + '</p>' : '') +
     '<div class="notice">📺 함께 본 뒤, 하나씩 손 든 학생 수를 넣어 주세요. ' + how + '<br>' +
@@ -410,12 +440,20 @@ function tallyScreen(cls) {
     '<div class="tl" id="tl">' + ids.map(function (id) {
       var w = V.works[id];
       var pic = w.yt ? '<img src="' + ytThumb(w.yt) + '" alt="" loading="lazy">' : w.img ? '<img src="' + esc(w.img) + '" alt="" loading="lazy">' : '<div class="tl-num">' + w.no + '</div>';
-      return '<div class="tl-r">' + pic + '<div class="tl-t"><b>' + esc(lbl(w.no)) + '</b><span>' + esc(w.title) + '</span></div>' +
+      var sh = '';
+      if (c.secs.length && secOf(w) !== lastSec) { lastSec = secOf(w); sh = '<h3 class="sec-h">🗳️ ' + esc(c.secs[lastSec - 1] || '부문 없음') + '</h3>'; }
+      return sh + '<div class="tl-r">' + pic + '<div class="tl-t"><b>' + esc(lbl(w.no)) + '</b><span>' + esc(w.title) + '</span></div>' +
         '<div class="step"><button data-d="-1" data-id="' + id + '">−</button><input type="number" inputmode="numeric" min="0" max="' + n + '" value="0" data-in="' + id + '"><button data-d="1" data-id="' + id + '">＋</button></div></div>';
     }).join('') + '</div>' + keyRow() + '</section>';
   if ($('tPlay')) $('tPlay').onclick = function () { openPlayer(ids, 0, null); };
   bindKeyRow(function () { tallyScreen(cls); });
   function sum() { var s = 0; ids.forEach(function (id) { s += cnt[id]; }); return s; }
+  /** 부문 선거: 합계가 학생 수를 넘은 부문 이름 */
+  function overSec() {
+    if (!c.secs.length) return '';
+    var per = {}; ids.forEach(function (id) { var k = secOf(V.works[id]); per[k] = (per[k] || 0) + cnt[id]; });
+    return c.secs.filter(function (nm, j) { return (per[j + 1] || 0) > n; }).join(', ');
+  }
   /* 아래 막대는 한 번만 만들고 글자·버튼 상태만 바꾼다.
      (통째로 다시 그리면, 숫자 칸에서 바로 [입력 완료]를 누를 때 칸을 벗어나며 막대가 바뀌어 누른 게 사라진다) */
   var b0 = $('bar'); b0.classList.remove('hidden');
@@ -423,10 +461,10 @@ function tallyScreen(cls) {
     '<button class="btn main big" id="tSend">입력 완료</button></div>';
   $('tSend').onclick = function () { syncInputs(); send(); };
   function bar() {
-    var s = sum(), over = s > max;
+    var s = sum(), os = overSec(), over = s > max || !!os;
     $('tSum').textContent = '합계 ' + s + ' / 최대 ' + max + '표';
     $('tSum').className = 'chip ' + (over ? 'bad' : 'on');
-    $('tOver').textContent = over ? '합계가 너무 많아요' : '';
+    $('tOver').textContent = os ? os + ' 합계가 학생 수보다 많아요' : over ? '합계가 너무 많아요' : '';
     $('tSend').disabled = s === 0 || over;
   }
   function setVal(id, v, keepTyping) {
@@ -447,7 +485,7 @@ function tallyScreen(cls) {
   bar();
 
   function send() {
-    var s = sum(); if (!s || s > max) return;
+    var s = sum(); if (!s || s > max || overSec()) return;
     var rowsH = ids.filter(function (id) { return cnt[id] > 0; }).map(function (id) { return '<li>' + esc(lbl(V.works[id].no)) + ' · ' + esc(V.works[id].title) + ' — <b>' + cnt[id] + '표</b></li>'; }).join('');
     var m = openModal('<h3>' + esc(clsName(cls)) + ' 입력을 마칠까요?</h3><ul class="cf-list">' + rowsH + '</ul>' +
       '<p class="hint">합계 ' + s + '표 · 한 번 내면 바꿀 수 없어요(잘못 넣었으면 담당 선생님께 지워 달라고 해 주세요).</p>' +

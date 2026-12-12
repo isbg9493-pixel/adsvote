@@ -118,3 +118,5 @@ details.card.one summary{cursor:pointer;color:var(--main)}
 .chipck{display:flex;align-items:center;gap:4px;background:#fff;border-radius:999px;padding:5px 10px;font-weight:700;font-size:14px;cursor:pointer}
 .chipck input{width:16px;height:16px}
 .card.secret{border:2px solid var(--main)}
+/* 부문 선거: 순위표 안 부문 이름 줄 */
+.tb tr.sec-row td{background:var(--navy);color:#fff;font-weight:800;padding:8px 12px}
