@@ -1,71 +1,74 @@
-# CLAUDE.md — 공익광고 전교 투표 (Firebase + GitHub Pages)
+# CLAUDE.md — 만능 학교 투표 (Firebase + GitHub Pages, 저장소 adsvote)
 
-정보통신윤리교육주간 **고학년 모둠 공익광고 영상**을 전교생·교직원이 투표로 뽑는 웹앱.
-1인 2표, 최다 득점 작품을 낸 **반**이 학급 전체 간식을 받는다. 2026-12 한려초용으로 만듦.
+선거·작품 투표·순위 매기기·찬반 설문을 하나로 하는 학교 투표 웹앱. 결과는 개표방송(막대·달리기·수영·자동차)으로 발표.
+처음엔 2026-12 한려초 정보통신윤리교육주간 **공익광고 투표**(작품 2편 고르기 + 자기 반 몰표 보정)로 만들었고, 그 설정은 기본값으로 그대로 돌아간다.
 
 ## 1. 한눈에 보기
 
 | 파일 | 하는 일 |
 |---|---|
-| `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). 첫 화면 버튼 순서는 학년 순: ✋ 1~3학년 일괄 입력(코드 → 반 → 작품마다 손 든 수) / 👦 4~6학년 학생(반 → 번호 → 2편) / 🧑‍🏫 교직원(코드 → 직책 → 2편). 영상 보기 창은 이전·다음·고르기 |
-| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 📊 결과(참여 현황·두 기준 순위·반별 보정 표·결과 공개·CSV) / 🎬 작품(🔗 링크만 한꺼번에 붙여 넣기 → [읽어오기] → 썸네일 카드에 반·모둠·제목 채우기 → [모두 저장]. 카드 목록은 이 기기 `av_drafts`에 임시 저장, 제목은 noembed로 유튜브 제목을 미리 채움(실패하면 빈칸), 이미 등록된 영상·중복은 뺌. 하나씩 추가는 접어 둠) / 📋 투표 기록(지우기) / ⚙️ 설정(제목·허용 배수·교직원 코드·학급·직책·전체 초기화) / 🔗 주소(QR) |
-| `result.html` + `js/result.js` + `css/result.css` | 결과 발표(교실 TV). `public/result`만 읽음. 🥁 → 3·2·1 → 아래 등수부터 → 1위 학급 + 꽃가루 |
-| `setup.html` + `js/setup.js` + `css/setup.css` | 다른 선생님 공유용: `#guide` 앱 소개 / `#connect` Firebase 연결(크리스마스트리·골든벨과 같은 흐름) |
-| `js/common.js` | 공통: fbReady·toast·store·esc·openModal, 기본 학급·직책, `parseYT`, **`calcScores`(점수 계산)** |
+| `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). 첫 화면 버튼 = 투표 대상(groups) 순서. how=tally: 교직원 코드 → 반 → 하나씩 손 든 수 / how=ind: 반 → 번호 → 고르기 / how=staff: 코드 → 직책 → 고르기. 종류별 화면: pick(카드 N개, 섞음) · elect(기호 번호, 1명) · rank(고른 순서 = 1위…, 섞음) · survey(질문 + 큰 보기 버튼) |
+| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·초기화) / 🔗 주소 |
+| `result.html` + `js/result.js` + `css/result.css` | 개표방송(교실 TV). `public/result`만 읽음. 연출·시간 고르기 → 3·2·1 → 시간순으로 표 더하기 → 1위 + 꽃가루 + 순위표 |
+| `setup.html` + `js/setup.js` + `css/setup.css` | 다른 선생님 공유용: `#guide` 앱 소개 / `#connect` Firebase 연결 |
+| `js/common.js` | 공통: fbReady·toast·store·esc·openModal, **TYPES·cfgOf**(설정 읽기, 빈 값 기본값), 기본 학급·투표 대상·직책, `picksOf`(p1…p5, 예전 a/b), `optLabel`, `parseYT`, **`calcScores`** |
 | `js/fb.js` | Firebase 연결(모듈). 다른 파일은 SDK 대신 `window.FB`만 쓴다. 저장 키 `av_fb` |
-| `js/config.js` | `DEFAULT_FB` 연결 코드 (비밀 아님) |
-| `database.rules.json` | 보안 규칙 — setup.html이 이 파일을 그대로 복사해 준다 |
+| `js/config.js` | `DEFAULT_FB` 연결 코드 (adsvote 프로젝트, 비밀 아님) |
+| `database.rules.json` | 보안 규칙 — setup.html이 이 파일을 그대로 복사해 준다. **바꾸면 Firebase 콘솔에 다시 게시해야 함** |
 | `tools/test-score.cjs` | 점수 계산 시험: `node tools/test-score.cjs` |
 
 빌드 도구 없음. 고치고 푸시하면 GitHub Pages에 그대로 올라간다.
-**Pages는 최대 10분 캐시** → js/css를 고치면 html 네 개의 `?v=날짜+글자`를 함께 올린다 (예 `20261212a` → `20261212b`).
+**Pages는 최대 10분 캐시** → js/css를 고치면 html 네 개의 `?v=날짜+글자`를 함께 올린다 (예 `20261212d` → `20261212e`).
 
 ## 2. 상태 흐름
 
 ```
-관리자: 처음 비밀번호 → 기본값 자동(학급 1-1·2-1·3-1·3-2 = 일괄, 4-1~6-2 = 개별, 25명 / 직책 19개 / 허용 배수 2 / 닫힘)
-      → ⚙️ 학생 수·방식·직책 고치기, 교직원 코드 정하기 → 🎬 작품 넣기 → 시험 투표 → ⚙️ 전체 초기화 → [투표 열기]
-학생: 반 → 번호(✓ 이미 한 번호는 막힘) → "○번 맞나요?" → 2편 고르기(순서는 사람마다 섞임) → 확인 → 완료 → 8초 뒤 번호 화면(다음 친구)
-교직원: 코드(기기에 기억) → 직책 → 2편 → 완료
-담임(1~3): 코드 → 반 → [작품 모두 보기]로 TV 상영 → 작품마다 손 든 수(한 작품 ≤ 학생 수, 합계 ≤ 학생 수×2) → 완료
-관리자: [투표 닫기] → 📊 두 기준 비교 → 기준·몇 위까지·점수 보이기 골라 [결과 공개] → result.html
-config.open: false면 투표·일괄 입력이 규칙에서 막힌다
+관리자: 처음 비밀번호 → 기본값 자동(설정 = 작품 2개 + 몰표 보정 / 투표 대상: 1~3학년(일괄 1-1·2-1·3-1·3-2) · 4~6학년(개별) · 교직원 / 학생 25명 / 직책 19개)
+        예전 데이터면 빠진 config.type·pick·self와 groups만 채운다(start)
+      → ⚙️ 종류·점수 방식·투표 대상·코드 → 🎬 후보·작품 → 시험 투표 → ⚠️ 초기화 → [투표 열기]
+투표: 대상 버튼 → (반·번호 / 코드·직책 / 코드·반) → 고르기(정확히 pick개) → 확인 → 완료
+관리자: [투표 닫기] → (비밀투표면 📋 실명 기록 지우기) → 📊 기준·연출·시간 골라 [결과 공개] → result.html [개표 시작]
+config.open=false면 투표·일괄 입력이 규칙에서 막힌다. 표가 하나라도 있으면 종류·개수·표 있는 반의 방식은 못 바꾼다.
 ```
 
-## 3. 점수 (js/common.js `calcScores`)
-- **단순 득표**: 1표 = 1점 (거수 입력도 같음).
-- **보정 점수**: 반마다 `b = 그 반 작품 수 ÷ 전체 작품 수`, `r = 자기 반 작품에 준 표 ÷ 그 반 전체 표`, `허용선 = min(1, tol × b)`.
-  `r ≤ 허용선`이면 자기 반 1표 = 1점, 넘으면 `허용선 ÷ r`점. 다른 반 작품에 준 표는 언제나 1점.
-  → 자기 반에서 받는 점수의 상한 = 허용선 × 그 반 전체 표 (몰표 효과 없음).
-- 교직원 직책에 `5-1`·`5학년 1반`이 들어 있으면 그 반 표로 함께 센다(`staffCls`). 아니면 반 없음 → 언제나 1점.
-- 순위: 점수 높은 순, 같으면 작품 번호 순. 같은 점수는 같은 등수(1,1,3) → 1위가 여럿이면 **공동 수상**.
-- 반반 섞기(득표 50% + 보정 50%)는 상한선이 사라져 몰표가 다시 이득이 되므로 쓰지 않기로 함. 너그럽게 하려면 허용 배수로 조절.
+## 3. 점수 (js/common.js `calcScores(works, ballots, tallies, opt)`)
+- **단순 득표(raw)**: 1번 고름 = 1. 거수 입력도 손 하나 = 1.
+- **설정 점수(score)** = 순위 점수(rank일 때 `pts[i]`, 아니면 1) × 그룹 가중치(`useW`일 때) × 자기 반 보정 w(`self`일 때)
+  - 자기 반 보정(반마다, 점수 기준): `b = 그 반 작품 수 ÷ 전체`, `r = 자기 반에 준 점수 ÷ 그 반이 준 점수`, `허용선 = min(1, tol × b)`, `r ≤ 허용선`이면 w=1, 넘으면 `허용선 ÷ r`. 반 없는 작품·반 없는 투표자는 보정 없음.
+  - 거수 입력: rank는 "가장 좋은 1개에 손" = 1위 점수, 그 밖은 손 하나 = 한 번 고름. 합계 상한 = 학생 수 × (rank면 1, 아니면 pick).
+  - 교직원 직책에 `5-1`·`5학년 1반`이 들어 있으면 그 반 투표자로 본다(보정용). 가중치는 교직원 대상의 w.
+- 순위: 점수 높은 순, 같으면 번호 순, 같은 점수 같은 등수(1,1,3) → 공동 1위.
+- `events`: 시간순 [시각, 작품ID, raw, score, 투표한 반, 일괄이면 1] → 개표방송.
+- 반반 섞기(득표 50% + 보정 50%)는 상한선이 사라져 몰표가 다시 이득이므로 쓰지 않기로 함. 너그럽게는 허용 배수로.
 
 ## 4. Firebase 데이터 구조
 
 ```
 secret/pin                 관리자 비밀번호 (아무도 못 읽음)
-secret/staff               교직원 코드 (아무도 못 읽음, 관리자만 쓰기). 투표·일괄 입력 기록의 k와 규칙이 비교
+secret/staff               교직원 코드 (아무도 못 읽음). 교직원 투표·일괄 입력 기록의 k와 규칙이 비교
 hosts/{uid}                이 기기가 넣은 비밀번호 → 규칙이 secret/pin과 비교해 관리자로 인정
-config                     {title, open, tol, at, keyAt}  누구나 읽기, 관리자 쓰기 (keyAt = 교직원 코드 정한 때, 화면 표시용)
-classes/{g-c}              {n, mode:'ind'|'tally', nums:{01:true…}}  nums = 투표할 수 있는 번호(규칙이 숫자 범위를 못 세서 목록으로 둠)
-staff/{sNN}                {r:직책, o:순서, cls?}  같은 이름이면 저장할 때 원래 sNN 유지
-works/{wID}                {no, title, cls, team?, yt, at}  누구나 읽기(화면에는 번호·제목만), 관리자 쓰기
-votes/{g-c}/{번호2자리}     {a, b, at}         관리자만 읽기. 열려 있고, 비어 있고, 개별 반이고, nums에 있는 번호일 때만 한 번 쓰기
-voted/{g-c}/{번호}          시각             누구나 읽기(✓ 표시). votes가 있을 때만 쓰기
-svotes/{sNN}               {a, b, at, k}      관리자만 읽기. k가 secret/staff와 같아야
-svoted/{sNN}               시각
-tallies/{g-c}              {counts:{wID:수}, at, k}  관리자만 읽기. 일괄 반, 각 수 ≤ n, k 확인. 합계 ≤ 2n은 화면에서 막고 기록 탭에 빨갛게 표시
-tallied/{g-c}              시각
-public/result              {title, mode, showScore, rows[{no,title,cls,score,rank}], winners[], total, at}  누구나 읽기, 관리자 쓰기
+config                     {title, open, type:pick|elect|rank|survey, pick:1~5(규칙이 표 개수 확인에 씀, elect는 1), rankPts:"3,2,1",
+                            self, tol, useW, secret, question, prize, at, keyAt}  누구나 읽기
+groups/{gID}               {name, sub, ico, how:ind|tally|staff, w(0~10), o(순서), cls:{'5-1':true}}  = 첫 화면 버튼. 반은 한 그룹에만, staff 그룹은 하나만
+classes/{g-c}              {n, mode:ind|tally|none, nums:{01:true…}}  mode는 그룹 저장 때 맞춰 씀(규칙이 mode로 투표 방식 확인)
+staff/{sNN}                {r:직책, o, cls?}
+works/{wID}                {no, title, cls?, team?, desc?, yt? | img?(https), at}  누구나 읽기(화면엔 번호·제목·설명만)
+votes/{g-c}/{번호2자리}     {p1…pK, at}  관리자만 읽기. 열림·처음·ind 반·nums 번호일 때 한 번. K = config/pick, 서로 다름, 실제 작품
+voted/{g-c}/{번호}          시각 — ✓ 표시(누구나 읽기). votes가 있을 때만 쓰기
+svotes/{sNN} · svoted      {p1…pK, at, k} / 시각
+tallies/{g-c} · tallied    {counts:{wID:수}, at, k} / 시각. 각 수 ≤ n
+anon/{aID}                 {c?, s?, p1…, at}  실명 기록 지우기 뒤의 익명 표(관리자만)
+public/result              개표방송용 사진: {title, type, mode, unit, showScore, showCls, prize, question, theme, dur, opts{id:{no,title,cls?,yt?|img?}},
+                            ev[[초, id, 값, 반(일괄만)]], rows[{id,no,title,cls?,score,rank}], winners[반], winWorks[id], total, t0, at}
 ```
 
 ## 5. 고칠 때 지킬 것
 - 코드 응답은 **전체 파일**로. 주석은 한국어로 "무엇을, 왜". 화면 문구는 존댓말, 초등학생이 읽을 수 있게.
-- 새 Firebase 경로를 만들면 `database.rules.json`도 함께. 규칙은 setup.html이 그대로 복사해 준다(바뀌면 콘솔에 다시 게시).
+- 새 Firebase 경로·필드를 만들면 `database.rules.json`도 함께(필드마다 `$other: false`라 빠뜨리면 저장이 거절됨). 사용자에게 **규칙 다시 게시**를 꼭 알린다.
 - 투표 저장 순서: `votes` → `voted`(규칙이 votes 존재 확인) — 꼭 차례로. 지울 때는 둘을 함께.
-- **투표 화면에 반·모둠 이름을 보여 주지 않는다**(익명 처리). 순서 섞기를 없애지 않는다.
-- 투표 원본(votes·svotes·tallies)에 `.read`를 넓히지 않는다. 결과는 `public/result` 사진으로만 내보낸다.
-- 아래 고정 막대처럼 입력 칸 바로 옆 버튼이 있는 곳은 막대를 **통째로 다시 그리지 않는다**(칸을 벗어날 때 change → 다시 그리기 → 누른 버튼이 사라짐). 글자·disabled만 바꾼다.
+- **투표 화면에 반·모둠 이름을 보여 주지 않는다**. pick·rank는 순서 섞기를 없애지 않는다.
+- 투표 원본(votes·svotes·tallies·anon)에 `.read`를 넓히지 않는다. 결과는 `public/result` 사진으로만. 개인 표의 사건(ev)에는 반을 붙이지 않는다(비밀 보장 — 일괄 입력만 반 표시).
+- 아래 고정 막대처럼 입력 칸 바로 옆 버튼이 있는 곳은 막대를 **통째로 다시 그리지 않는다**(change → 다시 그리기 → 누른 버튼이 사라짐). 글자·disabled만 바꾼다.
+- 개표방송 레인(run·swim·car)은 자기 레인 고정(작품 > 10개일 때만 순위대로), 막대는 0.8초마다만 순서 바꿈 — 비슷한 점수에서 줄이 겹쳐 깜박이지 않게.
 - Firebase SDK가 거부하는 것: 빈 경로 `''`(fb.js가 최상위로 처리), 한 update 안 겹치는 경로, `undefined`, 키의 `. # $ [ ] /`.
 - 점수 규칙을 바꾸면 `tools/test-score.cjs`도 고치고 돌린다.
