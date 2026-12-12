@@ -112,3 +112,7 @@
 .sec-h{grid-column:1/-1;margin:18px 0 4px;padding:10px 16px;border-radius:14px;background:var(--navy);color:#fff;font-size:22px;font-weight:900}
 .sec-h small{font-size:14px;font-weight:700;opacity:.8;margin-left:6px}
 .tl .sec-h{margin-top:14px}
+/* 일괄 입력: 개별 투표 카드 + 아래 − 숫자 ＋ (카드 너비에 꽉 차게) */
+.tgrid .tstep{margin-top:10px;width:100%}
+.tgrid .tstep button{flex:1;height:52px;font-size:28px;border-radius:14px}
+.tgrid .tstep input{flex:1.2;min-width:0;height:52px;border-radius:14px}

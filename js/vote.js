@@ -437,15 +437,17 @@ function tallyScreen(cls) {
     '<div class="notice">📺 함께 본 뒤, 하나씩 손 든 학생 수를 넣어 주세요. ' + how + '<br>' +
     '학생 수 <b>' + n + '명</b> → 합계는 최대 <b>' + max + '표</b>, 하나에 최대 <b>' + n + '표</b>예요.</div>' +
     (anyVideo() ? '<div class="center" style="margin:10px 0"><button class="btn ghost sm" id="tPlay">📺 모두 보기 (연속 재생)</button></div>' : '') +
-    '<div class="tl" id="tl">' + ids.map(function (id) {
-      var w = V.works[id];
-      var pic = w.yt ? '<img src="' + ytThumb(w.yt) + '" alt="" loading="lazy">' : w.img ? '<img src="' + esc(w.img) + '" alt="" loading="lazy">' : '<div class="tl-num">' + w.no + '</div>';
-      var sh = '';
+    /* 개별 투표와 같은 카드(썸네일을 누르면 영상 재생) — 아래 [☆ 고르기] 대신 − 숫자 ＋ */
+    '<div class="grid-work tgrid" id="tl">' + ids.map(function (id) {
+      var w = V.works[id], sh = '';
       if (c.secs.length && secOf(w) !== lastSec) { lastSec = secOf(w); sh = '<h3 class="sec-h">🗳️ ' + esc(c.secs[lastSec - 1] || '부문 없음') + '</h3>'; }
-      return sh + '<div class="tl-r">' + pic + '<div class="tl-t"><b>' + esc(lbl(w.no)) + '</b><span>' + esc(w.title) + '</span></div>' +
-        '<div class="step"><button data-d="-1" data-id="' + id + '">−</button><input type="number" inputmode="numeric" min="0" max="' + n + '" value="0" data-in="' + id + '"><button data-d="1" data-id="' + id + '">＋</button></div></div>';
+      return sh + '<article class="wk" data-card="' + id + '">' + mediaHTML(w, id, '') +
+        '<div class="wk-b"><div class="wk-no">' + esc(lbl(w.no)) + '</div><div class="wk-t">' + esc(w.title) + '</div>' +
+        (w.desc ? '<div class="wk-d">' + esc(w.desc) + '</div>' : '') +
+        '<div class="step tstep"><button data-d="-1" data-id="' + id + '" aria-label="한 명 빼기">−</button><input type="number" inputmode="numeric" min="0" max="' + n + '" value="0" data-in="' + id + '" aria-label="손 든 학생 수"><button data-d="1" data-id="' + id + '" aria-label="한 명 더하기">＋</button></div></div></article>';
     }).join('') + '</div>' + keyRow() + '</section>';
   if ($('tPlay')) $('tPlay').onclick = function () { openPlayer(ids, 0, null); };
+  main().querySelectorAll('#tl [data-play]').forEach(function (b) { b.onclick = function () { openPlayer(ids, ids.indexOf(b.dataset.play), null); }; });
   bindKeyRow(function () { tallyScreen(cls); });
   function sum() { var s = 0; ids.forEach(function (id) { s += cnt[id]; }); return s; }
   /** 부문 선거: 합계가 학생 수를 넘은 부문 이름 */
@@ -472,6 +474,7 @@ function tallyScreen(cls) {
     cnt[id] = v;
     var inp = main().querySelector('[data-in="' + id + '"]');
     if (inp && !keepTyping && String(inp.value) !== String(v)) inp.value = v;
+    var card = main().querySelector('[data-card="' + id + '"]'); if (card) card.classList.toggle('on', v > 0);   // 손 든 수가 있으면 카드 강조
     bar();
   }
   /** 칸에 적힌 값을 모두 다시 읽어 범위를 맞춘다(보내기 직전) */
