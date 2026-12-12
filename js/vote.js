@@ -446,8 +446,9 @@ function tallyScreen(cls) {
         (w.desc ? '<div class="wk-d">' + esc(w.desc) + '</div>' : '') +
         '<div class="step tstep"><button data-d="-1" data-id="' + id + '" aria-label="한 명 빼기">−</button><input type="number" inputmode="numeric" min="0" max="' + n + '" value="0" data-in="' + id + '" aria-label="손 든 학생 수"><button data-d="1" data-id="' + id + '" aria-label="한 명 더하기">＋</button></div></div></article>';
     }).join('') + '</div>' + keyRow() + '</section>';
-  if ($('tPlay')) $('tPlay').onclick = function () { openPlayer(ids, 0, null); };
-  main().querySelectorAll('#tl [data-play]').forEach(function (b) { b.onclick = function () { openPlayer(ids, ids.indexOf(b.dataset.play), null); }; });
+  var plOpt = { count: { get: function (id) { return cnt[id]; }, set: function (id, v) { setVal(id, v); }, max: n } };   // 영상 창에서도 − 숫자 ＋
+  if ($('tPlay')) $('tPlay').onclick = function () { openPlayer(ids, 0, plOpt); };
+  main().querySelectorAll('#tl [data-play]').forEach(function (b) { b.onclick = function () { openPlayer(ids, ids.indexOf(b.dataset.play), plOpt); }; });
   bindKeyRow(function () { tallyScreen(cls); });
   function sum() { var s = 0; ids.forEach(function (id) { s += cnt[id]; }); return s; }
   /** 부문 선거: 합계가 학생 수를 넘은 부문 이름 */
@@ -515,24 +516,35 @@ function tallyScreen(cls) {
 
 /* ───────── 보기 창 (이전·다음, 고르기 버튼) ─────────
    유튜브는 화면 안에서 재생, 그림은 크게, 둘 다 없으면 제목·설명 */
+/* opt: { onPick, isPicked } = 개별 투표의 [고르기] / { count: {get, set, max} } = 일괄 입력의 − 숫자 ＋ / null = 보기만 */
 function openPlayer(list, idx, opt) {
   opt = opt || null;
+  var cn = opt && opt.count;
   var m = openModal('<div id="pl"></div>', { wide: true });
   function draw() {
     var id = list[idx], w = V.works[id]; if (!w) return m.close();
-    var picked = opt && opt.isPicked(id);
+    var picked = opt && !cn && opt.isPicked(id);
     var body = w.yt ? '<div class="vbox"><iframe src="' + ytEmbed(w.yt, true) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="' + esc(lbl(w.no)) + '"></iframe></div>'
       : w.img ? '<div class="pl-img"><img src="' + esc(w.img) + '" alt=""></div>'
         : '<div class="pl-txt"><div class="bignum">' + w.no + '</div></div>';
     $('pl').innerHTML = '<h3>' + esc(lbl(w.no)) + ' · ' + esc(w.title) + ' <small class="muted">(' + (idx + 1) + '/' + list.length + ')</small></h3>' + body +
       (w.desc ? '<p class="pl-desc">' + esc(w.desc) + '</p>' : '') +
       '<div class="pl-nav"><button class="btn ghost" id="plPrev"' + (idx > 0 ? '' : ' disabled') + '>◀ 이전</button>' +
-      (opt ? '<button class="btn ' + (picked ? 'yellow' : 'main') + '" id="plPick">' + (picked ? '✅ 골랐어요 (빼기)' : '☆ 고르기') + '</button>' : '<span></span>') +
+      (cn ? '<div class="step tstep plstep"><button data-pd="-1" aria-label="한 명 빼기">−</button><input type="number" inputmode="numeric" min="0" max="' + cn.max + '" value="' + cn.get(id) + '" id="plCnt" aria-label="손 든 학생 수"><button data-pd="1" aria-label="한 명 더하기">＋</button></div>'
+        : opt ? '<button class="btn ' + (picked ? 'yellow' : 'main') + '" id="plPick">' + (picked ? '✅ 골랐어요 (빼기)' : '☆ 고르기') + '</button>' : '<span></span>') +
       '<button class="btn ghost" id="plNext"' + (idx < list.length - 1 ? '' : ' disabled') + '>다음 ▶</button></div>' +
       (w.yt ? '<p class="hint center">영상이 안 나오면 학교 인터넷에서 유튜브가 막혀 있는지 확인해 주세요.</p>' : '');
     $('plPrev').onclick = function () { idx--; draw(); };
     $('plNext').onclick = function () { idx++; draw(); };
-    if (opt) $('plPick').onclick = function () { if (opt.onPick(id)) draw(); };
+    if (cn) {
+      // 숫자만 바꾼다(창을 다시 그리면 보던 영상이 처음부터 다시 나오므로)
+      var inp = $('plCnt');
+      var put = function (v) { cn.set(id, v); inp.value = cn.get(id); };
+      $('pl').querySelectorAll('[data-pd]').forEach(function (b) { b.onclick = function () { put(cn.get(id) + Number(b.dataset.pd)); }; });
+      inp.onfocus = function () { inp.select(); };
+      inp.onchange = function () { put(inp.value); };
+    }
+    else if (opt) $('plPick').onclick = function () { if (opt.onPick(id)) draw(); };
   }
   draw();
 }

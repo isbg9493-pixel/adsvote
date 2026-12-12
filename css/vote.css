@@ -116,3 +116,7 @@
 .tgrid .tstep{margin-top:10px;width:100%}
 .tgrid .tstep button{flex:1;height:52px;font-size:28px;border-radius:14px}
 .tgrid .tstep input{flex:1.2;min-width:0;height:52px;border-radius:14px}
+/* 영상 창 가운데 − 숫자 ＋ */
+.pl-nav .plstep{margin-top:0;flex:1;max-width:380px}
+.plstep button{flex:1;height:56px;font-size:30px;border-radius:14px}
+.plstep input{flex:1.2;min-width:0;height:56px;font-size:26px;border-radius:14px}
