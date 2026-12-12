@@ -102,3 +102,49 @@
 .it .c{opacity:.85}
 .it .s{font-weight:900;font-variant-numeric:tabular-nums}
 .center-row2{display:flex;justify-content:center;margin-top:16px}
+
+/* ═════════ 🏟️ 3D 운동장 달리기 (js/stage3d.js — 와글와글 팀게임 3D 무대에서 가져옴) ═════════
+   화면 뒤에 3D 캔버스(#stage3d)가 깔리고 글자(HUD)는 그 위. 캐릭터 이름표(#s3d-tags .s3-tag)는 매 프레임 머리 위로 옮김 */
+:root{--ink:#0b1440;--chalk:#f5f7ff;--sun:#ffd23f;--mint:#36d99a;--mute:#9aa6d8;--display:Jua,Pretendard,sans-serif}
+#stage3d{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+#s3d-tags{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
+body.s3d .rmain{position:relative;z-index:2}
+body.s3d .fx{z-index:3}
+.s3-tag{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:1px;white-space:nowrap;font-weight:900;will-change:transform;--lift:0px}
+.s3-tag b{background:var(--c);color:var(--ink);border-radius:999px;padding:.1em .7em;font-size:clamp(13px,1.15vw,22px);box-shadow:0 3px 0 rgba(0,0,0,.4);max-width:10em;overflow:hidden;text-overflow:ellipsis}
+.s3-tag i{font-style:normal;font-family:var(--display);font-size:clamp(17px,1.9vw,38px);line-height:1;color:var(--chalk);text-shadow:0 2px 0 var(--ink),0 0 10px rgba(11,20,64,.9);order:-1}
+.s3-tag em{font-style:normal;font-family:var(--display);color:var(--mint);font-size:clamp(14px,1.4vw,26px);text-shadow:0 2px 0 var(--ink);order:-2}
+.s3-tag.lead b{box-shadow:0 0 0 3px var(--sun),0 3px 0 rgba(0,0,0,.4)}
+.s3-tag.lead i{color:var(--sun)}
+.s3-tag.big b{font-size:clamp(18px,2vw,38px)}
+.s3-tag.big i{font-size:clamp(22px,2.6vw,50px)}
+.s3-tag.mid b{font-size:clamp(15px,1.5vw,29px)}
+.s3-tag.mid i{font-size:clamp(18px,2vw,38px)}
+.s3-tag.sm b{font-size:clamp(12px,1vw,18px)}
+.s3-tag.sm i{font-size:clamp(13px,1.2vw,22px);color:var(--mute)}
+.s3-tag::after{content:"";width:2px;height:var(--lift);background:var(--c);opacity:.85;border-radius:2px}
+body.s3d-tight .s3-tag.big b{font-size:clamp(15px,1.5vw,29px)}
+body.s3d-tight .s3-tag.big i{font-size:clamp(18px,2vw,38px)}
+body.s3d-tight .s3-tag.mid b{font-size:clamp(13px,1.2vw,22px)}
+body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
+/* 3D 위 HUD: 위쪽 띠만 쓰고 운동장은 비워 둠 */
+.live.l3d{min-height:94vh}
+.live.l3d .lv-head,.live.l3d .lv-prog,.live.l3d .lv-q{background:rgba(11,20,64,.62);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);border-radius:16px;padding:10px 16px}
+.live.l3d .lv-title{font-family:var(--display);font-weight:400;text-shadow:0 2px 0 rgba(0,0,0,.4)}
+.live.l3d .ticker{position:fixed;left:3vw;bottom:3vh;min-height:0;text-shadow:0 2px 0 var(--ink),0 0 12px rgba(11,20,64,.95)}
+.live.l3d .lv-ctl{position:fixed;right:3vw;bottom:3vh}
+.live.l3d .lv-ctl .btn{background:rgba(11,20,64,.6)}
+.cd.cd3{min-height:auto;margin-top:6vh;font-size:clamp(120px,22vh,260px);text-shadow:0 6px 0 rgba(0,0,0,.45),0 0 30px rgba(11,20,64,.9);font-family:var(--display);font-weight:400}
+/* 3D 마지막: 위쪽 1위 띠 + 아래 시상대 */
+.rb.r3d{min-height:92vh;display:flex;flex-direction:column}
+.winner.slim{display:flex;align-items:center;gap:20px;text-align:left;margin:0 auto;padding:1.2vh 2.2vw;max-width:1100px;border-radius:24px;max-height:24vh}
+.winner.slim .trophy{font-size:clamp(46px,6vw,84px)}
+.winner.slim h1{font-size:clamp(30px,4.4vw,64px);margin:0 0 4px;font-family:var(--display);font-weight:400}
+.winner.slim .tw{font-size:clamp(16px,1.8vw,26px)}
+.winner.slim .snack{margin-top:6px;font-size:clamp(15px,1.6vw,22px)}
+.center-row2.bottom{margin-top:auto}
+.center-row2.bottom .btn{background:rgba(11,20,64,.6)}
+/* 처음 화면: 샘플 고르기 */
+.demo-pick{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:center;margin-top:22px;font-weight:800;font-size:16px;opacity:.9}
+.note{font-size:16px!important;color:var(--yellow);margin:0!important}
+.th:disabled{opacity:.35}

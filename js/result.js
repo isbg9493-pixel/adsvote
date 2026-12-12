@@ -3,111 +3,199 @@
  *
  *  - public/result(관리자가 [결과 공개하기]로 저장한 것)만 읽는다. 투표 원본은 읽지 못한다(규칙).
  *    ev = 표가 들어온 시간 순서대로 [처음부터 지난 초, 작품ID, 값, (일괄 입력이면 반)]
- *  - 처음 화면: 연출(📺 막대 / 🏃 달리기 / 🏊 수영 / 🏎️ 자동차)과 개표 시간 고르기 → [개표 시작]
+ *  - 🧪 샘플 미리보기: 표가 없어도 샘플 데이터(선거·작품·설문)로 개표방송을 돌려 볼 수 있다(주소 ?demo=1 또는 버튼).
+ *    샘플을 보는 동안에는 공개 결과가 바뀌어도 화면을 바꾸지 않는다.
+ *  - 연출: 🏟️ 3D 운동장 달리기(와글와글 팀게임 3D 무대, js/stage3d.js) · 🏃 2D 달리기 · 📺 방송 막대 · 🏊 수영 · 🏎️ 자동차
+ *    3D 는 WebGL·three.js 가 되고 후보가 10개 이하일 때만. 안 되면 2D 달리기로 대신한다.
  *  - 개표: 표를 시간 순서대로 하나씩 더한다. 실제 시간 간격(밤사이 등)은 건너뛰고 '표 순서'로 고르게 진행,
  *    처음엔 천천히 → 가운데 빠르게 → 마지막 10%는 다시 천천히(긴장감). 화면 위에 그 표가 들어온 실제 시각을 보여 준다.
- *  - 레인 연출은 '최종 1위 점수 = 결승선'이라 마지막 표에서 1위가 결승선을 밟는다. 막대 연출은 지금 1위 = 가득.
- *  - 끝나면 1위(당선·수상 학급) + 꽃가루 + 순위표. 공개가 바뀌면 처음 화면으로 돌아간다.
+ *  - 달리기 연출은 '최종 1위 점수 = 결승선'이라 마지막 표에서 1위가 결승선을 밟는다. 막대 연출은 지금 1위 = 가득.
+ *  - 끝나면 1위(당선·수상 학급) + 꽃가루 + 순위표(3D 는 시상대). 공개가 바뀌면 처음 화면으로 돌아간다.
  */
 'use strict';
 
-var RS = { res: null, theme: '', dur: 0, raf: 0, playing: false };
+var FX = { raf: 0 };   // 꽃가루 (맨 위에 둬야 샘플 주소로 바로 열 때도 쓸 수 있음)
+var RS = { real: null, res: null, demo: '', theme: '', dur: 0, raf: 0, playing: false, use3d: false };
 var main = function () { return $('main'); };
 var COLORS = ['#ff5d5d', '#3b82f6', '#ffc93c', '#22c48a', '#a855f7', '#ff8a3d', '#06b6d4', '#ec4899', '#84cc16', '#94a3b8', '#f43f5e', '#6366f1'];
 var THEMES = {
-  bar: { name: '📺 방송 막대 레이스', ico: '' },
-  run: { name: '🏃 달리기 트랙', ico: '🏃' },
-  swim: { name: '🏊 수영 레인', ico: '🏊' },
-  car: { name: '🏎️ 자동차 경주', ico: '🏎️' }
+  '3d': { name: '🏟️ 3D 운동장 달리기', ico: '' },
+  run: { name: '🏃 2D 달리기', ico: '🏃' },
+  bar: { name: '📺 방송 막대', ico: '' },
+  swim: { name: '🏊 수영', ico: '🏊' },
+  car: { name: '🏎️ 자동차', ico: '🏎️' }
 };
 var MAX_LANES = 10;
+function S3() { return window.Stage3D && window.Stage3D.on ? window.Stage3D : null; }
 
+/* 공개 결과 구독 + 샘플 주소 */
 fbReady.then(function () {
   FB.on('public/result', function (v) {
-    RS.res = v || null; stop();
-    if (v) { RS.theme = RS.theme || v.theme || 'bar'; RS.dur = RS.dur || v.dur || 60; }
-    idle();
-  }, function () { main().innerHTML = '<div class="fail"><div class="fail-ico">🏆</div><h2>결과를 불러오지 못했어요</h2><p>새로고침해 주세요.</p></div>'; });
-}, fbFail);
+    RS.real = v || null;
+    if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
+    stop(); setRes(RS.real); idle();
+  }, function () { if (!RS.demo) idle(); });
+}, function (e) {
+  // Firebase 연결이 안 돼도 샘플 미리보기는 되게
+  if (/[?&]demo=/.test(location.search)) return;
+  fbFail(e);
+});
+window.addEventListener('stage3d', function () { if (!RS.playing && $('thPick')) idle(); });   // 3D 가 늦게 준비되면 연출 목록을 다시 그림
 
-function stop() { RS.playing = false; cancelAnimationFrame(RS.raf); stopFx(); document.body.className = 'rbody'; }
+function setRes(v) {
+  RS.res = v;
+  if (v) { RS.theme = RS.theme || v.theme || '3d'; RS.dur = RS.dur || v.dur || 60; }
+}
+function stop() {
+  RS.playing = false; cancelAnimationFrame(RS.raf); stopFx(); document.body.className = 'rbody';
+  if (S3()) { S3().show(false); S3().idle(); }
+  RS.use3d = false;
+}
 function optName(o) { return RS.res.type === 'elect' ? '기호 ' + o.no + '번' : RS.res.type === 'survey' ? '' : '작품 ' + o.no; }
+/** 캐릭터 이름표용 짧은 이름: '1번 김하늘' (번호는 기호·작품 번호 — 등수는 👑🥈🥉로 따로 보여 줌) */
+function shortName(o) { var t = String(o.title || ''); return (RS.res.type === 'survey' ? '' : o.no + '번 ') + (t.length > 8 ? t.slice(0, 8) + '…' : t); }
 function unit() { return RS.res.unit || (RS.res.mode === 'raw' ? '표' : '점'); }
 function fmt(n) { return Math.round(n * 10) / 10; }
+function valTxt(v) { return (unit() === '표' ? Math.round(v) : fmt(v)) + unit(); }   // 표는 정수로
+
+/* ───────── 🧪 샘플 데이터 ─────────
+   실제 투표처럼: 시간이 흐르며 표가 들어오고, 중간에 선두가 몇 번 바뀌고, 저학년 투표함(일괄)이 한꺼번에 열린다 */
+var DEMOS = {
+  elect: { name: '🗳️ 선거 (후보 4명)', type: 'elect', title: '2027 전교 어린이회장 선거', prize: '🎉 당선을 축하해요!',
+    opts: ['김하늘', '이바다', '박구름', '최햇살'], cls: [], strength: [[5, 3, 2, 2], [3, 5, 2, 2], [3, 4, 3, 2]] },
+  pick: { name: '🎬 작품 투표 (8편)', type: 'pick', title: '정보통신윤리 공익광고 투표', prize: '🍪 학급 전체에 간식을 드려요!',
+    opts: ['내 비밀번호는 나만!', '악플 대신 선플', '게임은 적당히', '가짜 뉴스 멈춰!', '사진 올리기 전에', '고운 말 챌린지', '디지털 발자국', '스마트폰 쉬는 시간'],
+    cls: ['4-1', '4-2', '5-1', '5-1', '5-2', '5-3', '6-1', '6-2'], strength: [[3, 2, 4, 2, 3, 2, 2, 1], [3, 2, 3, 2, 5, 2, 3, 1], [3, 2, 3, 2, 3, 2, 5, 1]] },
+  survey: { name: '📋 찬반 설문', type: 'survey', title: '쉬는 시간 설문', question: '쉬는 시간을 15분으로 늘리는 데 찬성하나요?', prize: '',
+    opts: ['찬성', '반대', '잘 모르겠다'], cls: [], strength: [[5, 4, 1], [4, 5, 1], [5, 4, 1]] }
+};
+function makeDemo(kind) {
+  var D = DEMOS[kind] || DEMOS.elect, seed = 20261212;
+  function rnd() { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }
+  function pickW(ws) { var s = 0, i; for (i = 0; i < ws.length; i++) s += ws[i]; var r = rnd() * s; for (i = 0; i < ws.length; i++) { r -= ws[i]; if (r < 0) return i; } return ws.length - 1; }
+  var opts = {}, ids = D.opts.map(function (t, i) { var id = 'd' + i; opts[id] = { no: i + 1, title: t }; if (D.cls[i]) opts[id].cls = D.cls[i]; return id; });
+  var ev = [], t = 0, N = 230, total = 0, boxes = ['1-1', '2-1', '3-1', '3-2'], boxAt = [0.2, 0.45, 0.7, 0.9];
+  for (var k = 0; k < N; k++) {
+    t += 4 + rnd() * 50;                                   // 표 사이 4~54초
+    var phase = D.strength[Math.min(2, Math.floor(k / N * 3))];
+    var who = pickW(phase);
+    ev.push([Math.round(t * 10) / 10, ids[who], 1]); total++;
+    boxAt.forEach(function (p, b) {                         // 저학년 투표함: 정해진 때 한꺼번에
+      if (Math.floor(p * N) === k) {
+        var cnt = {}; for (var h = 0; h < 20; h++) { var j = pickW(D.strength[1]); cnt[j] = (cnt[j] || 0) + 1; }
+        Object.keys(cnt).forEach(function (j) { ev.push([Math.round(t * 10) / 10, ids[j], cnt[j], boxes[b]]); total += cnt[j]; });
+      }
+    });
+  }
+  var fin = {}; ids.forEach(function (id) { fin[id] = 0; }); ev.forEach(function (e) { fin[e[1]] += e[2]; });
+  var order = ids.slice().sort(function (a, b) { return fin[b] - fin[a] || opts[a].no - opts[b].no; });
+  var rows = [], prev = null, rank = 0;
+  order.forEach(function (id, i) { if (fin[id] !== prev) { rank = i + 1; prev = fin[id]; } rows.push({ id: id, no: opts[id].no, title: opts[id].title, cls: opts[id].cls, score: fin[id], rank: rank }); });
+  var winners = []; rows.filter(function (r) { return r.rank === 1; }).forEach(function (r) { if (r.cls && winners.indexOf(r.cls) < 0) winners.push(r.cls); });
+  return { title: D.title, type: D.type, mode: 'raw', unit: '표', showScore: true, showCls: !!D.cls.length, prize: D.prize, question: D.question || '',
+    theme: RS.theme || '3d', dur: RS.dur || 60, opts: opts, ev: ev, rows: rows, winners: winners, total: total,
+    t0: new Date(2026, 11, 15, 8, 40).getTime(), at: Date.now(), demo: kind };
+}
+function startDemo(kind) { stop(); RS.demo = kind; setRes(makeDemo(kind)); idle(); }
+function endDemo() { stop(); RS.demo = ''; setRes(RS.real); idle(); }
 
 /* ───────── 처음 화면 ───────── */
 function idle() {
   var r = RS.res;
+  var demoBtns = '<div class="demo-pick">🧪 샘플로 미리보기 ' + Object.keys(DEMOS).map(function (k) {
+    return '<button class="du' + (RS.demo === k ? ' on' : '') + '" data-demo="' + k + '">' + DEMOS[k].name + '</button>';
+  }).join('') + (RS.demo && RS.real ? '<button class="du" id="demoOff">↩ 실제 결과로</button>' : '') + '</div>';
   if (!r || !r.opts) {
-    main().innerHTML = '<section class="wait fadein"><div class="w-ico">🗳️</div><h1>결과 발표를 기다리고 있어요</h1><p>투표가 끝나면 이 화면에 개표방송이 나와요.</p></section>';
-    return;
+    main().innerHTML = '<section class="wait fadein"><div class="w-ico">🗳️</div><h1>결과 발표를 기다리고 있어요</h1><p>투표가 끝나면 이 화면에 개표방송이 나와요.</p>' + demoBtns + '</section>';
+    bindDemo(); return;
   }
-  main().innerHTML = '<section class="wait fadein"><p class="r-tag">' + esc(r.title) + '</p>' +
+  var n = Object.keys(r.opts).length, can3d = !!S3() && n <= MAX_LANES;
+  var th = RS.theme === '3d' && !can3d ? 'run' : RS.theme;
+  main().innerHTML = '<section class="wait fadein"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + '</p>' +
     (r.question ? '<p class="r-q">' + esc(r.question) + '</p>' : '') +
     '<h1>📺 개표방송</h1><p>총 <b>' + r.total + '</b>표 · ' + (r.mode === 'raw' ? '득표수 기준' : '설정 점수 기준') + '</p>' +
-    '<div class="th-pick">' + Object.keys(THEMES).map(function (k) {
-      return '<button class="th' + (RS.theme === k ? ' on' : '') + '" data-th="' + k + '">' + THEMES[k].name + '</button>';
+    '<div class="th-pick" id="thPick">' + Object.keys(THEMES).map(function (k) {
+      var off = k === '3d' && !can3d;
+      return '<button class="th' + (th === k ? ' on' : '') + '" data-th="' + k + '"' + (off ? ' disabled title="' + (n > MAX_LANES ? '후보가 10개를 넘으면 2D로 보여요' : '이 기기에서는 3D를 켤 수 없어요') + '"' : '') + '>' + THEMES[k].name + '</button>';
     }).join('') + '</div>' +
+    (RS.theme === '3d' && !can3d ? '<p class="note">' + (n > MAX_LANES ? '후보가 10개를 넘어서 2D 달리기로 보여 줄게요.' : '3D를 준비하는 중이거나 이 기기에서 켤 수 없어요 → 2D 달리기로 보여 줄게요.') + '</p>' : '') +
     '<div class="dur-pick">개표 시간 ' + [30, 60, 90, 120].map(function (s) {
       return '<button class="du' + (RS.dur === s ? ' on' : '') + '" data-du="' + s + '">' + (s < 60 ? s + '초' : (s / 60) + '분') + '</button>';
     }).join('') + '</div>' +
-    '<button class="btn yellow big" id="go">▶ 개표 시작</button><button class="btn ghost sm skip" id="skip">결과만 바로 보기</button></section>';
+    '<button class="btn yellow big" id="go">▶ 개표 시작</button><button class="btn ghost sm skip" id="skip">결과만 바로 보기</button>' + demoBtns + '</section>';
   main().querySelectorAll('[data-th]').forEach(function (b) { b.onclick = function () { RS.theme = b.dataset.th; idle(); }; });
   main().querySelectorAll('[data-du]').forEach(function (b) { b.onclick = function () { RS.dur = Number(b.dataset.du); idle(); }; });
-  $('go').onclick = function () { countdown(race); };
-  $('skip').onclick = finale;
+  $('go').onclick = function () { begin(th); };
+  $('skip').onclick = function () { RS.use3d = th === '3d'; finale(); };
+  bindDemo();
 }
-function countdown(next) {
+function bindDemo() {
+  main().querySelectorAll('[data-demo]').forEach(function (b) { b.onclick = function () { startDemo(b.dataset.demo); }; });
+  if ($('demoOff')) $('demoOff').onclick = endDemo;
+}
+
+/* ───────── 개표 준비: 3·2·1 (3D 는 출발선에서 몸 풀기) ───────── */
+function prep() {
+  var r = RS.res, ids = Object.keys(r.opts).sort(function (a, b) { return r.opts[a].no - r.opts[b].no; });
+  var ev = (r.ev || []).map(function (e) { return { t: e[0], id: e[1], v: Number(e[2]) || 0, box: e[3] || '' }; }).filter(function (e) { return r.opts[e.id]; });
+  var final = {}; ids.forEach(function (id) { final[id] = 0; }); ev.forEach(function (e) { final[e.id] += e.v; });
+  return { ids: ids, ev: ev, final: final };
+}
+function begin(th) {
+  var P = prep(), r = RS.res;
+  RS.use3d = th === '3d' && !!S3();
+  if (RS.use3d) {
+    document.body.className = 'rbody th-3d';
+    S3().show(true);   // show 가 body 에 s3d 를 붙인다
+    S3().ready(P.ids.map(function (id) { return shortName(r.opts[id]); }), P.ids.map(function (id) { return r.opts[id].no; }));
+  }
   var n = 3;
   (function step() {
-    if (n === 0) return next();
-    main().innerHTML = '<div class="cd pop">' + n + '</div>';
+    if (n === 0) return race(th, P);
+    main().innerHTML = '<div class="cd pop' + (RS.use3d ? ' cd3' : '') + '">' + n + '</div>';
     n--; setTimeout(step, 850);
   })();
 }
 
 /* ───────── 개표 레이스 ───────── */
-function race() {
-  var r = RS.res, ids = Object.keys(r.opts).sort(function (a, b) { return r.opts[a].no - r.opts[b].no; });
-  var ev = (r.ev || []).map(function (e) { return { t: e[0], id: e[1], v: Number(e[2]) || 0, box: e[3] || '' }; }).filter(function (e) { return r.opts[e.id]; });
-  var final = {}; ids.forEach(function (id) { final[id] = 0; }); ev.forEach(function (e) { final[e.id] += e.v; });
+function race(th, P) {
+  var r = RS.res, ids = P.ids, ev = P.ev, final = P.final;
   var finalMax = Math.max.apply(null, ids.map(function (id) { return final[id]; }).concat([1e-9]));
-  var finalTotal = 0; ids.forEach(function (id) { finalTotal += final[id]; });
   var color = {}; ids.forEach(function (id, i) { color[id] = COLORS[i % COLORS.length]; });
   var lanes = Math.min(MAX_LANES, ids.length);
-  var th = RS.theme, isBar = th === 'bar';
+  var is3d = RS.use3d, isBar = th === 'bar';
 
-  document.body.className = 'rbody th-' + th;
-  main().innerHTML = '<section class="live">' +
-    '<header class="lv-head"><span class="lv-badge">● LIVE</span><b class="lv-title">' + esc(r.title) + '</b>' +
+  document.body.className = 'rbody th-' + th + (is3d ? ' th-3d s3d' : '');
+  main().innerHTML = '<section class="live' + (is3d ? ' l3d' : '') + '">' +
+    '<header class="lv-head"><span class="lv-badge">● LIVE</span><b class="lv-title">' + (RS.demo ? '🧪 ' : '') + esc(r.title) + '</b>' +
       '<span class="lv-clock" id="clock"></span></header>' +
     (r.question ? '<p class="lv-q">' + esc(r.question) + '</p>' : '') +
     '<div class="lv-prog"><span>개표율 <b id="pct">0%</b></span><i class="lv-bar"><i id="pbar"></i></i><span id="cnt">0 / ' + r.total + '표</span></div>' +
-    '<div class="track" id="track" style="--lanes:' + lanes + '">' + 
+    (is3d ? '' : '<div class="track" id="track" style="--lanes:' + lanes + '">' +
       ids.map(function (id) {
         var o = r.opts[id];
         return '<div class="lane" data-id="' + id + '" style="--c:' + color[id] + '">' +
           '<div class="ln-name"><span class="ln-rk"></span><b>' + esc(optName(o)) + '</b> <span>' + esc(o.title) + '</span>' + (o.cls ? '<small>' + esc(clsName(o.cls)) + '</small>' : '') + '</div>' +
           '<div class="ln-road">' + (isBar ? '<i class="ln-fill"></i>' : '<i class="ln-trail"></i><span class="ln-mover">' + THEMES[th].ico + '</span>') + '</div>' +
           '<div class="ln-val"><b class="v"></b><small class="p"></small></div></div>';
-      }).join('') + '</div>' +
+      }).join('') + '</div>') +
     '<div class="ticker" id="ticker"></div>' +
     '<div class="lv-ctl"><button class="btn ghost sm" id="pause">⏸ 잠깐 멈춤</button><button class="btn ghost sm" id="fast">⏩ 결과로</button></div></section>';
 
   var laneEl = {}; main().querySelectorAll('.lane').forEach(function (el) { laneEl[el.dataset.id] = el; });
   var cur = {}, shown = {}; ids.forEach(function (id) { cur[id] = 0; shown[id] = 0; });
-  var done = 0, leader = '', started = performance.now(), pausedAt = 0, pausedTotal = 0, lastTick = '', lastLeadTick = 0;
+  var done = 0, leader = '', started = performance.now(), pausedAt = 0, pausedTotal = 0, lastTick = '', lastLeadTick = 0, last3d = 0;
+  var D = RS.dur * 1000, E = ev.length;
   // 줄 순서: 레인 연출은 실제 경기처럼 자기 레인 고정(작품이 많아 다 못 보일 때만 순위대로),
   //          막대 연출은 순위대로 — 다만 0.8초에 한 번만 바꿔서 비슷할 때 줄이 깜박이며 겹치지 않게
   var fixedLanes = !isBar && ids.length <= MAX_LANES, shownOrder = ids.slice(), lastSort = 0;
-  var D = RS.dur * 1000, E = ev.length;
   RS.playing = true;
 
   $('pause').onclick = function () {
     if (pausedAt) { pausedTotal += performance.now() - pausedAt; pausedAt = 0; this.textContent = '⏸ 잠깐 멈춤'; }
     else { pausedAt = performance.now(); this.textContent = '▶ 계속'; }
   };
-  $('fast').onclick = function () { stop(); finale(); };
+  $('fast').onclick = function () { RS.playing = false; cancelAnimationFrame(RS.raf); finale(); };
 
   /* 진행 곡선: 처음 천천히 → 가운데 빠르게 → 끝 10%는 천천히 */
   function curve(p) {
@@ -126,6 +214,12 @@ function race() {
     var s = document.createElement('span'); s.className = 'tk' + (hot ? ' hot' : ''); s.textContent = msg;
     t.prepend(s); while (t.children.length > 3) t.removeChild(t.lastChild);
   }
+  /** 3D 캐릭터 머리 위 이름표 */
+  function tag3d(id, rank, tot) {
+    var o = r.opts[id], v = shown[id], medal = cur[id] > 0 ? (rank === 0 ? '👑 ' : rank === 1 ? '🥈 ' : rank === 2 ? '🥉 ' : '') : '';
+    return '<b>' + medal + esc(shortName(o)) + '</b>' + (r.showScore || r.type === 'survey' ? '<i>' + valTxt(v) + '</i>' : '') +
+      (tot ? '<em>' + Math.round(cur[id] / tot * 1000) / 10 + '%</em>' : '');
+  }
 
   function frame(now) {
     if (!RS.playing) return;
@@ -134,7 +228,7 @@ function race() {
     var target = E ? Math.round(curve(p) * E) : 0;
     while (done < target) {
       var e = ev[done++]; cur[e.id] += e.v;
-      if (e.box) tick('📦 ' + clsName(e.box) + ' 투표함 개표! ' + optName(r.opts[e.id]) + ' +' + fmt(e.v), false);
+      if (e.box) tick('📦 ' + clsName(e.box) + ' 투표함 개표! ' + (optName(r.opts[e.id]) || r.opts[e.id].title) + ' +' + fmt(e.v), false);
     }
     // 화면 값은 부드럽게 따라감
     var tot = 0; ids.forEach(function (id) { shown[id] += (cur[id] - shown[id]) * 0.18; if (Math.abs(cur[id] - shown[id]) < 0.01) shown[id] = cur[id]; tot += cur[id]; });
@@ -142,25 +236,32 @@ function race() {
     var nowMax = Math.max(cur[order[0]], 1e-9);
     // 선두 바뀜 알림 (처음 10%는 자주 바뀌므로 조용히)
     if (cur[order[0]] > 0 && order[0] !== leader && (order.length < 2 || cur[order[0]] > cur[order[1]])) {
-      if (leader && p > 0.1 && now - lastLeadTick > 1500) { tick('🔥 선두 교체! ' + optName(r.opts[order[0]]) + ' ' + r.opts[order[0]].title, true); lastLeadTick = now; }
+      if (leader && p > 0.1 && now - lastLeadTick > 1500) { tick('🔥 선두 교체! ' + (optName(r.opts[order[0]]) + ' ' + r.opts[order[0]].title).trim(), true); lastLeadTick = now; }
       leader = order[0];
     }
-    if (!fixedLanes && now - lastSort > 800) { shownOrder = order; lastSort = now; }
     var rankOf = {}; order.forEach(function (id, i) { rankOf[id] = i; });
-    shownOrder.forEach(function (id, row) {
-      var rank = rankOf[id];
-      var el = laneEl[id], v = shown[id];
-      var vis = row < lanes;
-      el.style.transform = 'translateY(' + (vis ? row : lanes) * 100 + '%)';
-      el.style.opacity = vis ? 1 : 0;
-      el.classList.toggle('lead', rank === 0 && cur[id] > 0);
-      el.querySelector('.ln-rk').textContent = (rank + 1);
-      var frac = isBar ? v / nowMax : v / finalMax;
-      if (isBar) el.querySelector('.ln-fill').style.width = (Math.max(0, frac) * 100) + '%';
-      else { el.style.setProperty('--x', Math.max(0, Math.min(1, frac))); }
-      el.querySelector('.v').textContent = (r.showScore || r.type === 'survey' ? (unit() === '표' ? Math.round(v) : fmt(v)) + unit() : '');   // 표는 정수로
-      el.querySelector('.p').textContent = tot ? Math.round(cur[id] / tot * 1000) / 10 + '%' : '';
-    });
+    if (is3d) {
+      if (now - last3d > 90) {   // 이름표 글은 1초에 열 번 정도만 바꿈(캐릭터 움직임은 stage3d 가 부드럽게)
+        last3d = now;
+        var lead = cur[order[0]] > 0 && (order.length < 2 || cur[order[0]] > cur[order[1]]) ? ids.indexOf(order[0]) : -1;
+        S3().race(ids.map(function (id) { return shown[id]; }), finalMax, ids.map(function (id) { return tag3d(id, rankOf[id], tot); }), lead, true);
+      }
+    } else {
+      if (!fixedLanes && now - lastSort > 800) { shownOrder = order; lastSort = now; }
+      shownOrder.forEach(function (id, row) {
+        var rank = rankOf[id], el = laneEl[id], v = shown[id];
+        var vis = row < lanes;
+        el.style.transform = 'translateY(' + (vis ? row : lanes) * 100 + '%)';
+        el.style.opacity = vis ? 1 : 0;
+        el.classList.toggle('lead', rank === 0 && cur[id] > 0);
+        el.querySelector('.ln-rk').textContent = (rank + 1);
+        var frac = isBar ? v / nowMax : v / finalMax;
+        if (isBar) el.querySelector('.ln-fill').style.width = (Math.max(0, frac) * 100) + '%';
+        else el.style.setProperty('--x', Math.max(0, Math.min(1, frac)));
+        el.querySelector('.v').textContent = (r.showScore || r.type === 'survey' ? valTxt(v) : '');
+        el.querySelector('.p').textContent = tot ? Math.round(cur[id] / tot * 1000) / 10 + '%' : '';
+      });
+    }
     var pr = E ? done / E : 1;
     $('pct').textContent = Math.round(pr * 1000) / 10 + '%';
     $('pbar').style.width = pr * 100 + '%';
@@ -168,7 +269,8 @@ function race() {
     $('clock').textContent = done ? clockText(ev[done - 1]) + ' 표까지' : '';
     if (p >= 1 && done >= E && ids.every(function (id) { return Math.abs(shown[id] - cur[id]) < 0.02; })) {
       RS.playing = false;
-      setTimeout(function () { if (!RS.playing) finale(); }, 1600);
+      if (is3d) { var l2 = ids.indexOf(order[0]); S3().race(ids.map(function (id) { return cur[id]; }), finalMax, ids.map(function (id) { return tag3d(id, rankOf[id], tot); }), l2, false); }
+      setTimeout(function () { if (!RS.playing && $('ticker')) finale(); }, 2200);
       tick('🏁 개표 완료!', true);
       return;
     }
@@ -177,35 +279,57 @@ function race() {
   RS.raf = requestAnimationFrame(frame);
 }
 
-/* ───────── 마지막: 1위 + 순위표 ───────── */
+/* ───────── 마지막: 1위 + 순위표 (3D 는 시상대) ───────── */
 function finale() {
   var r = RS.res; if (!r) return;
-  document.body.className = 'rbody';
   var rows = r.rows || [], tops = rows.filter(function (x) { return x.rank === 1; });
   var wins = (r.winners || []).map(clsName);
   var head = r.type === 'elect' ? (tops.length > 1 ? '공동 1위' : '🎉 당선') : r.type === 'survey' ? '가장 많이 고른 답' : wins.length ? (wins.length > 1 ? '공동 1위 학급' : '최고 작품 수상 학급') : (tops.length > 1 ? '공동 1위' : '1위');
   var big = r.type === 'survey' || r.type === 'elect' || !wins.length
     ? tops.map(function (x) { return (r.type === 'elect' ? '기호 ' + x.no + '번 ' : '') + x.title; }).join(' · ')
     : wins.join(' · ');
-  var sum = 0; rows.forEach(function (x) { sum += Number(x.score) || 0; });
-  main().innerHTML = '<section class="rb"><p class="r-tag">' + esc(r.title) + ' · ' + (r.mode === 'raw' ? '득표수 기준' : '설정 점수 기준') + '</p>' +
-    (r.question ? '<p class="r-q">' + esc(r.question) + '</p>' : '') +
-    '<div class="winner pop"><div class="trophy">🏆</div><small>' + esc(head) + '</small><h1>' + esc(big || '-') + '</h1>' +
-      (r.type !== 'survey' && r.type !== 'elect' ? '<div class="top-works">' + tops.map(function (x) {
-        return '<div class="tw">' + esc(optName(x)) + ' · ' + esc(x.title) + (r.showScore ? ' <b>' + x.score + unit() + '</b>' : '') + '</div>';
-      }).join('') + '</div>' : (r.showScore && tops[0] ? '<div class="tw"><b>' + tops[0].score + unit() + '</b></div>' : '')) +
-      (r.prize ? '<p class="snack">' + esc(r.prize) + '</p>' : '') + '</div>' +
-    '<div class="list">' + rows.filter(function (x) { return x.rank !== 1; }).map(function (x) {
-      return '<div class="it fadein"><span class="rk">' + x.rank + '위</span><span class="t"><b>' + esc(optName(x)) + '</b> ' + esc(x.title) + '</span><span class="c">' + (x.cls ? esc(clsName(x.cls)) : '') + '</span>' +
-        (r.showScore ? '<span class="s">' + x.score + unit() + '</span>' : '') + '</div>';
-    }).join('') + '</div>' +
-    '<div class="center-row2"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button></div></section>';
-  $('again').onclick = function () { stopFx(); idle(); };
+  var sub = r.type !== 'survey' && r.type !== 'elect' ? tops.map(function (x) {
+    return '<div class="tw">' + esc(optName(x)) + ' · ' + esc(x.title) + (r.showScore ? ' <b>' + valTxt(x.score) + '</b>' : '') + '</div>';
+  }).join('') : (r.showScore && tops[0] ? '<div class="tw"><b>' + valTxt(tops[0].score) + '</b></div>' : '');
+
+  var use3d = RS.use3d && !!S3() && Object.keys(r.opts).length <= MAX_LANES;
+  if (use3d) {
+    // 시상대: 마지막 점수(ev 합)로 등수 — 공개 순위표(rows)는 3위까지만 있을 수 있어서 여기서 다시 센다
+    var P = prep(), rk = P.ids.slice().sort(function (a, b) { return P.final[b] - P.final[a] || r.opts[a].no - r.opts[b].no; });
+    var rankOf = {}, prev = null, k = 0;
+    rk.forEach(function (id, i) { if (P.final[id] !== prev) { k = i + 1; prev = P.final[id]; } rankOf[id] = k; });
+    document.body.className = 'rbody th-3d';
+    S3().show(true);   // show 가 body 에 s3d 를 붙인다
+    S3().ready(P.ids.map(function (id) { return shortName(r.opts[id]); }), P.ids.map(function (id) { return r.opts[id].no; }));
+    var top = [], rest = [];
+    rk.forEach(function (id) {
+      var i = P.ids.indexOf(id), o = r.opts[id], rr = rankOf[id];
+      var html = '<b>' + (rr === 1 ? '🥇 ' : rr === 2 ? '🥈 ' : rr === 3 ? '🥉 ' : '') + esc(shortName(o)) + '</b><i>' + (r.showScore ? valTxt(P.final[id]) : rr + '위') + '</i>';
+      if (rr <= 3 && top.length < 3) top.push({ i: i, r: rr, html: html }); else rest.push({ i: i, html: '<b>' + esc(shortName(o)) + '</b><i>' + rr + '위</i>' });
+    });
+    setTimeout(function () { if (S3() && document.body.classList.contains('th-3d')) S3().podium(top, rest); }, 60);
+    main().innerHTML = '<section class="rb r3d">' +
+      '<div class="winner slim pop"><span class="trophy">🏆</span><div><small>' + esc(head) + '</small><h1>' + esc(big || '-') + '</h1>' + sub +
+      (r.prize ? '<p class="snack">' + esc(r.prize) + '</p>' : '') + '</div></div>' +
+      '<div class="center-row2 bottom"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button></div></section>';
+  } else {
+    document.body.className = 'rbody';
+    if (S3()) S3().show(false);
+    main().innerHTML = '<section class="rb"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + ' · ' + (r.mode === 'raw' ? '득표수 기준' : '설정 점수 기준') + '</p>' +
+      (r.question ? '<p class="r-q">' + esc(r.question) + '</p>' : '') +
+      '<div class="winner pop"><div class="trophy">🏆</div><small>' + esc(head) + '</small><h1>' + esc(big || '-') + '</h1>' + sub +
+        (r.prize ? '<p class="snack">' + esc(r.prize) + '</p>' : '') + '</div>' +
+      '<div class="list">' + rows.filter(function (x) { return x.rank !== 1; }).map(function (x) {
+        return '<div class="it fadein"><span class="rk">' + x.rank + '위</span><span class="t"><b>' + esc(optName(x)) + '</b> ' + esc(x.title) + '</span><span class="c">' + (x.cls ? esc(clsName(x.cls)) : '') + '</span>' +
+          (r.showScore ? '<span class="s">' + valTxt(x.score) + '</span>' : '') + '</div>';
+      }).join('') + '</div>' +
+      '<div class="center-row2"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button></div></section>';
+  }
+  $('again').onclick = function () { stop(); idle(); };
   fx();
 }
 
 /* ───────── 꽃가루 (캔버스, 7초) ───────── */
-var FX = { raf: 0 };
 function stopFx() { cancelAnimationFrame(FX.raf); var c = $('fx'); if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height); }
 function fx() {
   var c = $('fx'), g = c.getContext('2d'), W = c.width = innerWidth, H = c.height = innerHeight;
@@ -223,3 +347,8 @@ function fx() {
     if (alive || ps.some(function (p) { return p.y < H + 20; })) FX.raf = requestAnimationFrame(loop); else g.clearRect(0, 0, W, H);
   })(t0);
 }
+
+/* 주소 ?demo=1(선거) / ?demo=pick / ?demo=survey 면 바로 샘플 — 파일 맨 끝에 둬야 위의 샘플·꽃가루 정의가 준비돼 있다 */
+var qDemo = (location.search.match(/[?&]demo=([a-z]+|1)/) || [])[1];
+if (qDemo) startDemo(qDemo === '1' ? 'elect' : qDemo);
+else main().innerHTML = '<div class="fail"><div class="fail-ico">🏆</div><p>불러오는 중…</p></div>';

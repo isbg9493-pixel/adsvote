@@ -9,7 +9,8 @@
 |---|---|
 | `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). 첫 화면 버튼 = 투표 대상(groups) 순서. how=tally: 교직원 코드 → 반 → 하나씩 손 든 수 / how=ind: 반 → 번호 → 고르기 / how=staff: 코드 → 직책 → 고르기. 종류별 화면: pick(카드 N개, 섞음) · elect(기호 번호, 1명) · rank(고른 순서 = 1위…, 섞음) · survey(질문 + 큰 보기 버튼) |
 | `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·초기화) / 🔗 주소 |
-| `result.html` + `js/result.js` + `css/result.css` | 개표방송(교실 TV). `public/result`만 읽음. 연출·시간 고르기 → 3·2·1 → 시간순으로 표 더하기 → 1위 + 꽃가루 + 순위표 |
+| `result.html` + `js/result.js` + `css/result.css` | 개표방송(교실 TV). `public/result`만 읽음. 연출(🏟️ 3D 운동장 달리기 기본 · 🏃 2D 달리기 · 📺 막대 · 🏊 수영 · 🏎️ 자동차)·시간 고르기 → 3·2·1 → 시간순으로 표 더하기 → 1위 + 꽃가루 + 순위표(3D 는 시상대). **🧪 샘플 미리보기**: `?demo=1`(선거)·`?demo=pick`·`?demo=survey` 또는 처음 화면 버튼 — `makeDemo` 가 표·선두 교체·저학년 투표함이 섞인 가짜 결과를 만든다(Firebase 안 씀, 샘플 중엔 공개 결과가 와도 화면 유지) |
+| `js/stage3d.js` | 🏟️ 3D 운동장(모듈, three.js 0.170 CDN) — **와글와글 팀게임(teamgamewagle) `js/stage3d.js`에서 가져와 줄인 것**(밤 운동장·꼬마 캐릭터·툰 재질·이름표 겹침 풀기). `Stage3D.ready(labels, nums)` → `race(values, max, tags, lead, live)` → `podium(top, rest)`, `show(on)`. 후보 11개~·WebGL 없음·짧은 변 420px 미만·`?3d=0` 이면 `Stage3D.on=false` → 2D 달리기 |
 | `setup.html` + `js/setup.js` + `css/setup.css` | 다른 선생님 공유용: `#guide` 앱 소개 / `#connect` Firebase 연결 |
 | `js/common.js` | 공통: fbReady·toast·store·esc·openModal, **TYPES·cfgOf**(설정 읽기, 빈 값 기본값), 기본 학급·투표 대상·직책, `picksOf`(p1…p5, 예전 a/b), `optLabel`, `parseYT`, **`calcScores`** |
 | `js/fb.js` | Firebase 연결(모듈). 다른 파일은 SDK 대신 `window.FB`만 쓴다. 저장 키 `av_fb` |
@@ -69,6 +70,7 @@ public/result              개표방송용 사진: {title, type, mode, unit, sho
 - **투표 화면에 반·모둠 이름을 보여 주지 않는다**. pick·rank는 순서 섞기를 없애지 않는다.
 - 투표 원본(votes·svotes·tallies·anon)에 `.read`를 넓히지 않는다. 결과는 `public/result` 사진으로만. 개인 표의 사건(ev)에는 반을 붙이지 않는다(비밀 보장 — 일괄 입력만 반 표시).
 - 아래 고정 막대처럼 입력 칸 바로 옆 버튼이 있는 곳은 막대를 **통째로 다시 그리지 않는다**(change → 다시 그리기 → 누른 버튼이 사라짐). 글자·disabled만 바꾼다.
+- 3D 달리기: 값 ÷ 최종 1위 값 = 출발선(START_Z) → 결승선(FINISH_Z). 레인 = 후보 고정, 등수는 이름표의 👑🥈🥉, 이름표 글은 0.09초마다만 바꿈. 카메라 `raceCam` 은 위 HUD(제목·개표율) 자리만큼 아래로(shift 0.07), 시상대는 위 1위 띠 자리만큼(0.19). 와글 쪽 캐릭터·운동장을 고치면 여기에도 옮길지 본다.
 - 개표방송 레인(run·swim·car)은 자기 레인 고정(작품 > 10개일 때만 순위대로), 막대는 0.8초마다만 순서 바꿈 — 비슷한 점수에서 줄이 겹쳐 깜박이지 않게.
 - Firebase SDK가 거부하는 것: 빈 경로 `''`(fb.js가 최상위로 처리), 한 update 안 겹치는 경로, `undefined`, 키의 `. # $ [ ] /`.
 - 점수 규칙을 바꾸면 `tools/test-score.cjs`도 고치고 돌린다.
