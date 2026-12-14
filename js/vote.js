@@ -145,6 +145,7 @@ function needWord() { var c = C(); return c.type === 'elect' ? (c.secs.length ? 
 /* ───────── 처음 화면 ───────── */
 function home() {
   if (C().preview) return previewScreen();
+  if (!C().open && V.pl) V.pl.close();   // 미리 보기·투표가 끝났는데 영상 창이 열려 있으면 닫음
   V.screen = 'home'; V.who = null; V.picks = []; setWho(''); hideBar();
   var c = C(); $('appTitle').textContent = c.title;
   var n = workIds().length, minN = c.pick + (c.type === 'survey' ? 0 : 0);
@@ -166,7 +167,8 @@ function home() {
       return '<button class="path" data-g="' + g + '"' + dis + '><span>' + esc(x.ico || '🗳️') + '</span><b>' + esc(x.name) + '</b><small>' + esc(x.sub || HOWS[x.how] || '') + '</small></button>';
     }).join('') + '</div>' +
     (gids.length ? '' : '<p class="muted center">투표 대상이 아직 없어요. 선생님께 알려 주세요.</p>') +
-    '<button class="btn ghost sm allv" id="allV"' + (n ? '' : ' disabled') + '>📺 ' + esc(c.T.opt) + ' 모두 보기 (연속 재생)</button>' +
+    /* 닫혀 있을 때는 작품을 보여 주지 않는다(미리 보기를 켠 때만 따로 공개) — 2026-12-14 버그: 닫혀 있어도 모두 보기가 됐음 */
+    (c.open ? '<button class="btn ghost sm allv" id="allV"' + (n ? '' : ' disabled') + '>📺 ' + esc(c.T.opt) + ' 모두 보기 (연속 재생)</button>' : '') +
     (!V.fixed && openPids().filter(function (k) { return k !== V.pid; }).length ? '<button class="btn ghost sm allv" id="otherP">🗂️ 다른 투표 하기</button>' : '');
   if ($('goLast')) $('goLast').onclick = function () { nums(last); };
   if ($('otherP')) $('otherP').onclick = function () { V.offs.forEach(function (off) { try { off(); } catch (e) {} }); V.offs = []; V.pid = ''; FB.setPoll(''); V.ready = false; choose(); };
@@ -178,7 +180,7 @@ function home() {
       else needKey(roles);
     };
   });
-  $('allV').onclick = function () { openPlayer(workIds(), 0, null); };
+  if ($('allV')) $('allV').onclick = function () { openPlayer(workIds(), 0, null); };
 }
 
 /* ───────── 👀 미리 보기 공개 (config.preview, 2026-12-14) ─────────
@@ -625,7 +627,8 @@ function tallyScreen(cls) {
 function openPlayer(list, idx, opt) {
   opt = opt || null;
   var cn = opt && opt.count;
-  var m = openModal('<div id="pl"></div>', { wide: true });
+  var m = openModal('<div id="pl"></div>', { wide: true, onClose: function () { if (V.pl === m) V.pl = null; } });
+  V.pl = m;
   function draw() {
     var id = list[idx], w = V.works[id]; if (!w) return m.close();
     var picked = opt && !cn && opt.isPicked(id);
