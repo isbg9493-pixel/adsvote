@@ -52,7 +52,7 @@ fbReady.then(function () {
   if (/[?&]demo=/.test(location.search)) return;
   fbFail(e);
 });
-window.addEventListener('stage3d', function () { if (!RS.playing && $('thPick')) idle(); });   // 3D 가 늦게 준비되면 연출 목록을 다시 그림
+window.addEventListener('stage3d', function () { if (!RS.playing && ($('thPick') || $('goTh'))) idle(); });   // 3D 가 늦게 준비되면 연출 목록을 다시 그림
 
 /** 지금 시각(ms) — Firebase 가 붙어 있으면 서버 시계, 아니면(샘플만 볼 때) 이 기기 시계 */
 function nowMs() { return window.FB && FB.now ? FB.now() : Date.now(); }
@@ -70,7 +70,7 @@ function watch(pid) {
     if (RS.pid !== pid) return;
     RS.real = v || null;
     if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
-    stop(); RS.solo = false; setRes(RS.real); idle();
+    stop(); RS.solo = false; RS.goTheme = ''; setRes(RS.real); idle();
   }, function () { if (!RS.demo) idle(); });
 }
 /** 공개된 다른 투표 결과로 바꾸는 버튼 */
@@ -138,7 +138,7 @@ function makeDemo(kind) {
     theme: RS.theme || 'run3d', dur: RS.dur || 60, opts: opts, ev: ev, rows: rows, winners: winners, total: total,
     t0: new Date(2026, 11, 15, 8, 40).getTime(), at: Date.now(), demo: kind };
 }
-function startDemo(kind) { stop(); RS.solo = false; RS.demo = kind; setRes(makeDemo(kind)); idle(); }
+function startDemo(kind) { stop(); RS.solo = false; RS.goTheme = ''; RS.demo = kind; setRes(makeDemo(kind)); idle(); }
 function endDemo() { stop(); RS.demo = ''; setRes(RS.real); idle(); }
 
 /* ───────── 처음 화면 ───────── */
@@ -177,23 +177,32 @@ function idle() {
    연출·개표 시간은 관리자가 공개할 때 고른 것으로 고정(시간이 다르면 끝나는 때가 달라지니까). */
 function goWait() {
   var r = RS.res; clearTimeout(RS.goT);
-  RS.theme = normTheme(r.theme); RS.dur = r.dur || 60;
+  // 연출은 교실마다 바꿀 수 있다(그림만 달라지고 진행 시간은 같으니까 함께 보기에 문제없음). 개표 시간은 고정.
+  RS.theme = RS.goTheme || normTheme(r.theme); RS.dur = r.dur || 60;
   var n = Object.keys(r.opts).length, can3d = !!S3() && n <= MAX_LANES;
-  var th = THEMES[RS.theme].kind && !can3d ? THEMES[RS.theme].alt : RS.theme;
+  // 3D 는 늦게 준비될 수 있어서 시작하는 순간에 다시 정한다(처음 그릴 때 못 켰다고 끝까지 2D 로 가지 않게)
+  function thNow() { var ok = !!S3() && n <= MAX_LANES; return THEMES[RS.theme].kind && !ok ? THEMES[RS.theme].alt : RS.theme; }
+  var th = thNow();
   var left = r.go - nowMs(), late = -left;
   if (late > RS.dur * 1000 + 4000) { RS.sync = true; RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; return finale(); }   // 이미 끝난 개표 → 결과
-  if (left <= 2700) return begin(th, true);                                                                    // 곧 시작(또는 진행 중) → 바로 이어서
+  if (left <= 2700) return begin(thNow(), true);                                                               // 곧 시작(또는 진행 중) → 바로 이어서
   var d = new Date(r.go), when = (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes());
   main().innerHTML = '<section class="wait fadein go-wait"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + '</p>' +
     (r.question ? '<p class="r-q">' + esc(r.question) + '</p>' : '') +
     '<h1>📺 개표방송</h1><p class="go-when">⏰ <b>' + when + '</b>에 모든 교실이 함께 시작해요</p>' +
     '<div class="go-left" id="goLeft"></div>' +
-    '<p class="note">' + THEMES[th].name + ' · ' + (RS.dur < 60 ? RS.dur + '초' : (RS.dur / 60) + '분') + ' · 총 ' + r.total + '표<br>화면을 켜 둔 채 기다려 주세요. 시각이 되면 저절로 시작해요.</p>' +
+    '<div class="th-pick" id="goTh">' + Object.keys(THEMES).filter(function (k) { return !THEMES[k].hide; }).map(function (k) {
+      var off = !!THEMES[k].kind && !can3d;
+      return '<button class="th' + (RS.theme === k ? ' on' : '') + '" data-gth="' + k + '"' + (off ? ' disabled title="' + (n > MAX_LANES ? '후보가 10개를 넘으면 2D로 보여요' : '이 기기에서는 3D를 켤 수 없어요') + '"' : '') + '>' + THEMES[k].name + '</button>';
+    }).join('') + '</div>' +
+    (THEMES[RS.theme].kind && !can3d ? '<p class="note">' + (n > MAX_LANES ? '후보가 10개를 넘어서 2D로 보여 줄게요.' : '3D를 준비하는 중이에요. 이 기기에서 켤 수 없으면 2D로 보여 줄게요.') + '</p>' : '') +
+    '<p class="note">개표 시간 ' + (RS.dur < 60 ? RS.dur + '초' : (RS.dur / 60) + '분') + ' · 총 ' + r.total + '표 · 연출은 이 교실 화면만 바뀌어요<br>화면을 켜 둔 채 기다려 주세요. 시각이 되면 저절로 시작해요.</p>' +
     (RS.demo ? '<div class="demo-pick"><button class="du" id="gtOff">↩ 함께 시작 시험 그만</button></div>' : otherBtns()) + '</section>';
   bindDemo();
+  main().querySelectorAll('[data-gth]').forEach(function (b) { b.onclick = function () { RS.goTheme = b.dataset.gth; goWait(); }; });
   (function t() {
     var ms = r.go - nowMs();
-    if (ms <= 2700) return begin(th, true);
+    if (ms <= 2700) return begin(thNow(), true);
     var sec = Math.ceil(ms / 1000), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
     if ($('goLeft')) $('goLeft').textContent = (h ? h + ':' + pad2(m) : m) + ':' + pad2(s2);
     RS.goT = setTimeout(t, 250);
