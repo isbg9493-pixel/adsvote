@@ -159,6 +159,13 @@ function refresh(k) {
 
 function isOpen() { return C().open; }
 function workIds() { return Object.keys(V.works || {}).sort(function (a, b) { return secOf(V.works[a]) - secOf(V.works[b]) || V.works[a].no - V.works[b].no; }); }
+/** 보여 주는 차례(모두 보기·미리 보기·담임 일괄 입력, 2026-12-15): 작품(pick·rank)은 제목 가나다순 — 등록 번호는 반 순서와 겹쳐서.
+ *  선거 후보는 (부문 →) 기호 번호순, 설문 보기는 번호순. 투표 화면(pick·rank)은 이것과 따로 사람마다 섞는다 */
+function listIds() {
+  var t = C().type, ids = workIds();
+  if (t !== 'pick' && t !== 'rank') return ids;
+  return ids.slice().sort(function (a, b) { return String(V.works[a].title || '').localeCompare(String(V.works[b].title || ''), 'ko') || V.works[a].no - V.works[b].no; });
+}
 /** 부문 선거면 부문 이름들, 아니면 [] */
 function SECS() { return C().secs; }
 function secName(id) { var k = secOf(V.works[id]); return SECS()[k - 1] || ''; }
@@ -211,17 +218,17 @@ function home() {
       else needKey(roles);
     };
   });
-  if ($('allV')) $('allV').onclick = function () { openPlayer(workIds(), 0, null); };
+  if ($('allV')) $('allV').onclick = function () { openPlayer(listIds(), 0, null); };
 }
 
 /* ───────── 👀 미리 보기 공개 (config.preview, 2026-12-14) ─────────
    투표를 열기 전에 후보·작품만 먼저 보여 준다(투표 단추 없음). 영상이 많아서 미리 보고,
    내 작품이 빠지거나 틀린 게 없는지 학생이 스스로 확인하게. 반·모둠 이름은 보여 주지 않는다(투표 화면과 같은 약속).
-   차례는 제목 가나다순(번호 순서는 반 순서와 겹칠 수 있어서) + 제목 찾기 칸. */
+   차례는 listIds() — 작품은 제목 가나다순(번호 순서는 반 순서와 겹칠 수 있어서), 선거 후보는 기호순 + 제목 찾기 칸. */
 var pvQ = '';
 function previewScreen() {
   var c = C(); V.screen = 'preview'; V.who = null; V.picks = []; setWho(''); hideBar(); $('appTitle').textContent = c.title;
-  var ids = workIds().slice().sort(function (a, b) { return String(V.works[a].title || '').localeCompare(String(V.works[b].title || ''), 'ko') || V.works[a].no - V.works[b].no; });
+  var ids = listIds();
   main().innerHTML =
     '<section class="hero fadein"><div class="hero-ico">👀</div><h1>' + esc(c.title) + '</h1>' +
     '<div class="state pv">👀 미리 보기 기간이에요 · 투표는 아직 할 수 없어요</div>' +
@@ -564,7 +571,7 @@ function tallyScreen(cls) {
   var cl = V.classes[cls]; if (!cl) return home();
   var c = C();
   V.screen = 'tally'; V.who = { type: 'tally', cls: cls }; V.pickWas = c.pick; V.typeWas = c.type; setWho(clsName(cls) + ' 일괄 입력');
-  var ids = workIds(), n = cl.n, hands = c.type === 'rank' ? 1 : c.pick, max = n * hands;
+  var ids = listIds(), n = cl.n, hands = c.type === 'rank' ? 1 : c.pick, max = n * hands;
   var cnt = {}; ids.forEach(function (id) { cnt[id] = 0; });
   var how = c.type === 'rank' ? '학생 한 명이 <b>가장 좋은 1개</b>에만 손을 들어요(1위 점수로 계산).'
     : c.secs.length ? '학생 한 명이 <b>부문마다 1명</b>에게 손을 들어요(부문마다 합계 최대 ' + n + '표).'
