@@ -349,6 +349,10 @@
           ".read": "auth != null",
           ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()"
         },
+        "sealed": {
+          ".read": "auth != null && (!root.child('polls/' + $p + '/public/result/go').exists() || now >= root.child('polls/' + $p + '/public/result/go').val() - 3000)",
+          ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()"
+        },
         "pins": {
           ".read": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
           ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
@@ -415,7 +419,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261214e'",
+        ".read": "$v === 'r20261214f'",
         ".write": false
       }
     }

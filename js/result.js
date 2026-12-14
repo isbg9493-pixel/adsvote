@@ -68,10 +68,27 @@ function watch(pid) {
   if (pid) { var u = new URL(location.href); u.searchParams.set('p', pid); history.replaceState(null, '', u.toString()); }
   RS.off = FB.on('public/result', function (v) {
     if (RS.pid !== pid) return;
-    RS.real = v || null;
+    RS.real = v || null; RS.sealing = false;   // 공개가 바뀌면 잠금 받기도 처음부터
     if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
     stop(); RS.solo = false; RS.goTheme = ''; setRes(RS.real); idle();
   }, function () { if (!RS.demo) idle(); });
+}
+/* 🔒 함께 시작 잠금: public/result.seal 이면 순위·표(ev·rows·winners·winWorks)는 polls/{pid}/sealed 에 있고,
+   보안 규칙이 서버 시각으로 '정한 시각 3초 전'부터만 읽게 한다 → 시각 전에는 이 화면도 1위를 모른다.
+   (예전엔 결과를 처음부터 다 받아 두어서, 기기 시계를 바꾸거나 개발자 도구로 보면 미리 보였다) */
+function sealNeed() { var r = RS.res; return !!(r && r.seal && !r._got && !RS.demo); }
+/** 잠긴 순위·표를 받아 RS.res 에 합친다. 아직 시각 전이라 규칙이 막으면 0.7초 뒤 다시 */
+function getSeal(cb) {
+  if (!sealNeed()) return cb();
+  if (RS.sealing) return; RS.sealing = true;
+  var r = RS.res;
+  FB.get('sealed').then(function (v) {
+    RS.sealing = false; if (RS.res !== r) return;   // 그 사이 공개가 바뀌었으면 버림
+    Object.keys(v || {}).forEach(function (k) { r[k] = v[k]; }); r._got = 1; cb();
+  }, function () {
+    RS.sealing = false; if (RS.res !== r) return;
+    setTimeout(function () { if (RS.res === r) getSeal(cb); }, 700);
+  });
 }
 /** 공개된 다른 투표 결과로 바꾸는 버튼 */
 function otherBtns() {
@@ -184,7 +201,7 @@ function goWait() {
   function thNow() { var ok = !!S3() && n <= MAX_LANES; return THEMES[RS.theme].kind && !ok ? THEMES[RS.theme].alt : RS.theme; }
   var th = thNow();
   var left = r.go - nowMs(), late = -left;
-  if (late > RS.dur * 1000 + 4000) { RS.sync = true; RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; return finale(); }   // 이미 끝난 개표 → 결과
+  if (late > RS.dur * 1000 + 4000) return getSeal(function () { RS.sync = true; RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; finale(); });   // 이미 끝난 개표 → (잠금 풀린 순위를 받아) 결과
   if (left <= 2700) return begin(thNow(), true);                                                               // 곧 시작(또는 진행 중) → 바로 이어서
   var d = new Date(r.go), when = (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes());
   main().innerHTML = '<section class="wait fadein go-wait"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + '</p>' +
@@ -235,10 +252,12 @@ function begin(th, sync) {
   }
   if (sync) {
     // 함께 시작: 숫자도 서버 시각에 맞춰서(3·2·1 이 끝나는 순간 = 정한 시각). 늦게 열었으면 지난 만큼 건너뛰고 이어서
+    // 🔒 순위·표는 시각 3초 전부터 받을 수 있다 → 2.5초 전에 받으러 가고, 받은 뒤에 출발(못 받으면 '1'에서 기다림)
     (function step2() {
       var ms = r.go - nowMs();
-      if (ms <= 0) return race(th, P, -ms);
-      var k = Math.min(3, Math.ceil(ms / 850));
+      if (ms <= 2500 && sealNeed()) getSeal(function () {});
+      if (ms <= 0 && !sealNeed()) return race(th, prep(), -(r.go - nowMs()));
+      var k = Math.max(1, Math.min(3, Math.ceil(ms / 850)));
       if (!main().querySelector('.cd[data-n="' + k + '"]')) main().innerHTML = '<div class="cd pop' + (RS.use3d ? ' cd3' : '') + '" data-n="' + k + '">' + k + '</div>';
       RS.goT = setTimeout(step2, 40);
     })();

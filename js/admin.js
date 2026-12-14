@@ -16,7 +16,7 @@
 
 var A = { tab: 'result', d: {}, started: false, drafts: [], pid: '', plist: {}, cls0: {}, offs: [] };
 var SHARED = ['classes', 'staff'];   // 학교 공통
-var PKEYS = ['config', 'groups', 'cmode', 'works', 'votes', 'svotes', 'tallies', 'anon', 'voted', 'svoted', 'tallied', 'public'];   // 투표마다
+var PKEYS = ['config', 'groups', 'cmode', 'works', 'votes', 'svotes', 'tallies', 'anon', 'voted', 'svoted', 'tallied', 'public', 'sealed'];   // 투표마다 (sealed = ⏰ 함께 시작 때 시각 전까지 잠가 두는 순위·표)
 var main = function () { return $('main'); };
 
 fbReady.then(boot, fbFail);
@@ -439,7 +439,8 @@ function tabResult() {
   if ($('goSet')) $('goSet').onclick = function () {
     var go = goFrom(); if (go === false) return;
     if (!go) return toast('⏰ 함께 시작 칸에 시각을 먼저 넣어 주세요.');
-    FB.set('public/result/go', go).then(function () { toast('⏰ ' + goText(go) + '에 모든 결과 화면이 함께 시작해요.', 4000); }, function (e) { toast('바꾸지 못했어요: ' + (e.code || e.message)); });
+    var full = fullPub(); full.go = go;
+    pubWrite(full).then(function () { toast('⏰ ' + goText(go) + '에 모든 결과 화면이 함께 시작해요.', 4000); }, function (e) { toast(failText('바꾸지 못했어요', e), 5000); });
   };
   // ⏰ 샘플 함께 시작 시험: 함께 시작 칸에 시각이 있으면 그 시각(at=HHMM — 이 주소를 다른 교실에도 보내 맞는지 볼 수 있음), 없으면 30초 뒤
   $('goDemo').onclick = function () {
@@ -448,13 +449,38 @@ function tabResult() {
     window.open(pageURL('result.html', q), '_blank');
   };
   if ($('goOff')) $('goOff').onclick = function () {
-    FB.remove('public/result/go').then(function () { $('pAt').value = ''; toast('함께 시작을 껐어요. 교실마다 [개표 시작]을 눌러요.'); });
+    var full = fullPub(); delete full.go;
+    pubWrite(full).then(function () { $('pAt').value = ''; toast('함께 시작을 껐어요. 교실마다 [개표 시작]을 눌러요.'); }, function (e) { toast(failText('끄지 못했어요', e), 5000); });
   };
 
   $('pGo').onclick = function () { publish(R); };
-  if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.remove('public/result').then(function () { FB.remove('plist/' + A.pid + '/pub').catch(function () {}); toast('공개를 내렸어요.'); }); };
+  if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.update('', { 'public/result': null, sealed: null }).then(function () { FB.remove('plist/' + A.pid + '/pub').catch(function () {}); toast('공개를 내렸어요.'); }); };
   $('csv').onclick = function () { downloadCSV(R); };
 }
+/* ───────── 🔒 함께 시작 잠금 (2026-12-14) ─────────
+   예전엔 함께 시작이어도 순위·표(ev·rows·winners·winWorks)를 public/result 에 다 넣어서,
+   결과 링크를 연 화면이 시각 전에 이미 1위를 들고 있었다(시각·기기 시계를 바꾸거나 개발자 도구로 보면 미리 보임).
+   이제 함께 시작이면 그 네 가지를 polls/{pid}/sealed 에 따로 두고, 보안 규칙이 서버 시각(now)으로
+   '정한 시각 3초 전'부터만 읽게 한다. public/result 에는 seal:1 표시만 남는다. 관리자는 언제나 읽음. */
+var SEAL_KEYS = ['ev', 'rows', 'winners', 'winWorks'];
+/** 공개 결과(전부) → go 가 있으면 public/result + sealed 로 나눠 한 번에 저장, 없으면 통째로 public/result */
+function pubWrite(full) {
+  var pub = {}, seal = null;
+  Object.keys(full).forEach(function (k) { if (k !== 'seal' && full[k] !== undefined && full[k] !== null) pub[k] = full[k]; });
+  if (pub.go) {
+    seal = {};
+    SEAL_KEYS.forEach(function (k) { if (pub[k] !== undefined) { seal[k] = pub[k]; delete pub[k]; } });
+    pub.seal = 1;
+  }
+  return FB.update('', { 'public/result': pub, sealed: seal });   // 두 곳을 한 번에(중간 상태가 안 생기게)
+}
+/** 지금 공개 중인 결과를 잠금 풀린 모양(전부)으로 다시 합친다 — 함께 시작 시각을 바꾸거나 끌 때 */
+function fullPub() {
+  var p = JSON.parse(JSON.stringify((A.d.public && A.d.public.result) || {})), s = A.d.sealed || {};
+  SEAL_KEYS.forEach(function (k) { if (s[k] !== undefined) p[k] = s[k]; });
+  delete p.seal; return p;
+}
+function failText(head, e) { return /permission/i.test(String(e && (e.code || e.message))) ? head + ': 보안 규칙을 새로 게시해 주세요(⚙️ 설정 → 규칙 복사).' : head + ': ' + (e.code || e.message); }
 /** 결과 공개: 결과 페이지는 투표 원본을 읽지 못하므로, 필요한 것(작품·시간순 사건·마지막 순위)만 사진처럼 저장 */
 /** ⏰ 함께 시작 칸 → 오늘 그 시각(서버 시각 ms). 비었으면 0, 이미 지났으면 false(안내) */
 function goFrom() {
@@ -499,8 +525,8 @@ function publish(R) {
     total: sec ? R.rows.filter(function (r) { return r.sec === sec; }).reduce(function (a, r) { return a + r.raw; }, 0) : R.totalVotes, t0: t0, at: FB.now()
   };
   if (!data.go) delete data.go;   // Firebase 는 null 필드를 안 받는 곳이 있어 아예 뺌
-  FB.set('public/result', data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); toast(data.go ? '결과를 공개했어요! ' + goText(data.go) + '에 결과 링크를 연 모든 화면이 함께 시작해요.' : '결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 5000); },
-    function (e) { toast('공개하지 못했어요: ' + (e.code || e.message)); });
+  pubWrite(data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); toast(data.go ? '결과를 공개했어요! ' + goText(data.go) + '에 결과 링크를 연 모든 화면이 함께 시작해요.' : '결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 5000); },
+    function (e) { toast(failText('공개하지 못했어요', e), 6000); });
 }
 function downloadCSV(R) {
   var c = C(), works = A.d.works || {};
@@ -1100,7 +1126,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261214e';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261214f';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';
@@ -1133,7 +1159,7 @@ function copyRules() {
 function wipe(all) {
   if (!confirm(all ? '모든 투표와 후보·작품을 지울까요? 되돌릴 수 없어요.' : '모든 투표를 지울까요? 되돌릴 수 없어요.')) return;
   if (prompt('정말 지우려면 "초기화"라고 써 주세요.') !== '초기화') return toast('취소했어요.');
-  var up = { votes: null, voted: null, svotes: null, svoted: null, tallies: null, tallied: null, anon: null, 'public/result': null };
+  var up = { votes: null, voted: null, svotes: null, svoted: null, tallies: null, tallied: null, anon: null, 'public/result': null, sealed: null };
   if (all) up.works = null;
   FB.update('', up).then(function () { toast(all ? '투표와 후보·작품을 모두 지웠어요.' : '모든 투표를 지웠어요.'); tabSet(); });
 }

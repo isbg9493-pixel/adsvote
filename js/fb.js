@@ -16,7 +16,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js';
 
 /* 투표마다 따로인 데이터 이름(맨 앞 칸). 이것들은 polls/{pid}/ 아래로 간다 */
-export const POLL_KEYS = ['config', 'groups', 'cmode', 'works', 'votes', 'voted', 'svotes', 'svoted', 'tallies', 'tallied', 'anon', 'public', 'pins'];
+export const POLL_KEYS = ['config', 'groups', 'cmode', 'works', 'votes', 'voted', 'svotes', 'svoted', 'tallies', 'tallied', 'anon', 'public', 'pins', 'sealed'];
 export function pollPath(pid, p) {
   const s = String(p || ''), k = s.split('/')[0];
   return pid && POLL_KEYS.indexOf(k) >= 0 ? 'polls/' + pid + '/' + s : s;
