@@ -429,7 +429,8 @@ function tabResult() {
       '<p class="hint">결과 화면에서도 연출과 개표 시간을 바꿀 수 있어요.' + (c.secs.length ? ' <b>부문 선거는 부문마다 하나씩 공개해요</b>(예: 차기 6학년 공개 → 개표방송 → 차기 5학년 공개 → 개표방송).' : '') + '</p>' +
       '<div class="row" style="margin-top:12px"><button class="btn yellow" id="pGo">📢 결과 공개하기</button>' +
       (pub ? '<button class="btn danger" id="pOff">공개 내리기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { p: A.pid })) + '">결과 페이지 열기 ↗</a>' : '') +
-      '<button class="btn ghost" id="csv">📥 CSV 내려받기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { demo: '1' })) + '">🧪 샘플로 개표방송 미리보기 ↗</a></div>' +
+      '<button class="btn ghost" id="csv">📥 CSV 내려받기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { demo: '1' })) + '">🧪 샘플로 개표방송 미리보기 ↗</a>' +
+      '<button class="btn ghost" id="goDemo">⏰ 샘플로 함께 시작 시험 ↗</button></div>' +
       (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '설정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' +
         '<div class="row go-row"><b>' + (pub.go ? '⏰ ' + goText(pub.go) + ' 함께 시작' + (pub.go < FB.now() ? ' (지났어요)' : '') : '⏰ 함께 시작 안 함 — 교실마다 시작') + '</b>' +
         '<button class="btn ghost sm" id="goSet">⏰ 위 시각으로 바꾸기</button>' + (pub.go ? '<button class="btn ghost sm" id="goOff">함께 시작 끄기</button>' : '') + '</div>' : '') + '</div>';
@@ -439,6 +440,12 @@ function tabResult() {
     var go = goFrom(); if (go === false) return;
     if (!go) return toast('⏰ 함께 시작 칸에 시각을 먼저 넣어 주세요.');
     FB.set('public/result/go', go).then(function () { toast('⏰ ' + goText(go) + '에 모든 결과 화면이 함께 시작해요.', 4000); }, function (e) { toast('바꾸지 못했어요: ' + (e.code || e.message)); });
+  };
+  // ⏰ 샘플 함께 시작 시험: 함께 시작 칸에 시각이 있으면 그 시각(at=HHMM — 이 주소를 다른 교실에도 보내 맞는지 볼 수 있음), 없으면 30초 뒤
+  $('goDemo').onclick = function () {
+    var v = $('pAt').value, q = { demo: 'pick' };
+    if (v) q.at = v.replace(':', ''); else q.go = '30';
+    window.open(pageURL('result.html', q), '_blank');
   };
   if ($('goOff')) $('goOff').onclick = function () {
     FB.remove('public/result/go').then(function () { $('pAt').value = ''; toast('함께 시작을 껐어요. 교실마다 [개표 시작]을 눌러요.'); });

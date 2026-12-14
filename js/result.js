@@ -54,6 +54,8 @@ fbReady.then(function () {
 });
 window.addEventListener('stage3d', function () { if (!RS.playing && $('thPick')) idle(); });   // 3D 가 늦게 준비되면 연출 목록을 다시 그림
 
+/** 지금 시각(ms) — Firebase 가 붙어 있으면 서버 시계, 아니면(샘플만 볼 때) 이 기기 시계 */
+function nowMs() { return window.FB && FB.now ? FB.now() : Date.now(); }
 function latestPub() {
   var ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub; });
   ids.sort(function (a, b) { return RS.plist[b].pub - RS.plist[a].pub; });
@@ -136,7 +138,7 @@ function makeDemo(kind) {
     theme: RS.theme || 'run3d', dur: RS.dur || 60, opts: opts, ev: ev, rows: rows, winners: winners, total: total,
     t0: new Date(2026, 11, 15, 8, 40).getTime(), at: Date.now(), demo: kind };
 }
-function startDemo(kind) { stop(); RS.demo = kind; setRes(makeDemo(kind)); idle(); }
+function startDemo(kind) { stop(); RS.solo = false; RS.demo = kind; setRes(makeDemo(kind)); idle(); }
 function endDemo() { stop(); RS.demo = ''; setRes(RS.real); idle(); }
 
 /* ───────── 처음 화면 ───────── */
@@ -144,12 +146,13 @@ function idle() {
   var r = RS.res;
   var demoBtns = '<div class="demo-pick">🧪 샘플로 미리보기 ' + Object.keys(DEMOS).map(function (k) {
     return '<button class="du' + (RS.demo === k ? ' on' : '') + '" data-demo="' + k + '">' + DEMOS[k].name + '</button>';
-  }).join('') + (RS.demo && RS.real ? '<button class="du" id="demoOff">↩ 실제 결과로</button>' : '') + '</div>' + otherBtns();
+  }).join('') + (RS.demo && RS.real ? '<button class="du" id="demoOff">↩ 실제 결과로</button>' : '') + '</div>' +
+    (RS.demo ? '<div class="demo-pick">⏰ 함께 시작 시험 <button class="du" data-gt="15">15초 뒤</button><button class="du" data-gt="60">1분 뒤</button></div>' : '') + otherBtns();
   if (!r || !r.opts) {
     main().innerHTML = '<section class="wait fadein"><div class="w-ico">🗳️</div><h1>결과 발표를 기다리고 있어요</h1><p>투표가 끝나면 이 화면에 개표방송이 나와요.</p>' + demoBtns + '</section>';
     bindDemo(); return;
   }
-  if (r.go && !RS.demo && !RS.solo) return goWait();
+  if (r.go && !RS.solo) return goWait();   // 샘플도 ⏰ 함께 시작 시험을 걸면 같은 화면
   var n = Object.keys(r.opts).length, can3d = !!S3() && n <= MAX_LANES;
   var th = THEMES[RS.theme].kind && !can3d ? THEMES[RS.theme].alt : RS.theme;   // 3D 를 못 켜면 같은 종목 2D 로
   main().innerHTML = '<section class="wait fadein"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + '</p>' +
@@ -177,19 +180,19 @@ function goWait() {
   RS.theme = normTheme(r.theme); RS.dur = r.dur || 60;
   var n = Object.keys(r.opts).length, can3d = !!S3() && n <= MAX_LANES;
   var th = THEMES[RS.theme].kind && !can3d ? THEMES[RS.theme].alt : RS.theme;
-  var left = r.go - FB.now(), late = -left;
+  var left = r.go - nowMs(), late = -left;
   if (late > RS.dur * 1000 + 4000) { RS.sync = true; RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; return finale(); }   // 이미 끝난 개표 → 결과
   if (left <= 2700) return begin(th, true);                                                                    // 곧 시작(또는 진행 중) → 바로 이어서
   var d = new Date(r.go), when = (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes());
-  main().innerHTML = '<section class="wait fadein go-wait"><p class="r-tag">' + esc(r.title) + '</p>' +
+  main().innerHTML = '<section class="wait fadein go-wait"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + '</p>' +
     (r.question ? '<p class="r-q">' + esc(r.question) + '</p>' : '') +
     '<h1>📺 개표방송</h1><p class="go-when">⏰ <b>' + when + '</b>에 모든 교실이 함께 시작해요</p>' +
     '<div class="go-left" id="goLeft"></div>' +
     '<p class="note">' + THEMES[th].name + ' · ' + (RS.dur < 60 ? RS.dur + '초' : (RS.dur / 60) + '분') + ' · 총 ' + r.total + '표<br>화면을 켜 둔 채 기다려 주세요. 시각이 되면 저절로 시작해요.</p>' +
-    otherBtns() + '</section>';
+    (RS.demo ? '<div class="demo-pick"><button class="du" id="gtOff">↩ 함께 시작 시험 그만</button></div>' : otherBtns()) + '</section>';
   bindDemo();
   (function t() {
-    var ms = r.go - FB.now();
+    var ms = r.go - nowMs();
     if (ms <= 2700) return begin(th, true);
     var sec = Math.ceil(ms / 1000), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
     if ($('goLeft')) $('goLeft').textContent = (h ? h + ':' + pad2(m) : m) + ':' + pad2(s2);
@@ -200,6 +203,9 @@ function bindDemo() {
   main().querySelectorAll('[data-pp]').forEach(function (b) { b.onclick = function () { stop(); watch(b.dataset.pp); }; });
   main().querySelectorAll('[data-demo]').forEach(function (b) { b.onclick = function () { startDemo(b.dataset.demo); }; });
   if ($('demoOff')) $('demoOff').onclick = endDemo;
+  // 🧪 샘플로 ⏰ 함께 시작 시험: 지금부터 n초 뒤로 시각을 걸고 기다리는 화면부터 그대로 본다
+  main().querySelectorAll('[data-gt]').forEach(function (b) { b.onclick = function () { RS.res.go = nowMs() + Number(b.dataset.gt) * 1000; RS.res.theme = RS.theme; RS.res.dur = RS.dur; RS.solo = false; idle(); /* 고른 연출·시간 그대로 */ }; });
+  if ($('gtOff')) $('gtOff').onclick = function () { stop(); delete RS.res.go; idle(); };
 }
 
 /* ───────── 개표 준비: 3·2·1 (3D 는 출발선에서 몸 풀기) ───────── */
@@ -221,7 +227,7 @@ function begin(th, sync) {
   if (sync) {
     // 함께 시작: 숫자도 서버 시각에 맞춰서(3·2·1 이 끝나는 순간 = 정한 시각). 늦게 열었으면 지난 만큼 건너뛰고 이어서
     (function step2() {
-      var ms = r.go - FB.now();
+      var ms = r.go - nowMs();
       if (ms <= 0) return race(th, P, -ms);
       var k = Math.min(3, Math.ceil(ms / 850));
       if (!main().querySelector('.cd[data-n="' + k + '"]')) main().innerHTML = '<div class="cd pop' + (RS.use3d ? ' cd3' : '') + '" data-n="' + k + '">' + k + '</div>';
@@ -439,5 +445,11 @@ function fx() {
 
 /* 주소 ?demo=1(선거) / ?demo=pick / ?demo=survey 면 바로 샘플 — 파일 맨 끝에 둬야 위의 샘플·꽃가루 정의가 준비돼 있다 */
 var qDemo = (location.search.match(/[?&]demo=([a-z]+|1)/) || [])[1];
-if (qDemo) startDemo(qDemo === '1' ? 'elect' : qDemo);
+if (qDemo) {
+  startDemo(qDemo === '1' ? 'elect' : qDemo);
+  // ⏰ 샘플 함께 시작 시험: &go=30 (30초 뒤) · &at=1430 (오늘 14:30 — 교실 두 곳에서 같은 주소를 열어 맞는지 볼 때)
+  var qGo = Number((location.search.match(/[?&]go=(\d{1,4})/) || [])[1] || 0), qAt = (location.search.match(/[?&]at=(\d{3,4})/) || [])[1];
+  if (qAt) { var at = new Date(); at.setHours(Number(qAt.slice(0, -2)), Number(qAt.slice(-2)), 0, 0); RS.res.go = at.getTime(); idle(); }
+  else if (qGo) { RS.res.go = Date.now() + qGo * 1000; idle(); }
+}
 else main().innerHTML = '<div class="fail"><div class="fail-ico">🏆</div><p>불러오는 중…</p></div>';
