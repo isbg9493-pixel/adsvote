@@ -7,8 +7,8 @@
 
 | 파일 | 하는 일 |
 |---|---|
-| `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). `?p=투표ID` 면 그 투표로 바로, 없으면 plist 의 **열린 투표 카드**(하나뿐이면 바로 들어감, 처음 화면에 '다른 투표 하기'). 첫 화면 버튼 = 투표 대상(groups) 순서. how=tally: 교직원 코드 → 반 → 개별 투표와 같은 카드(썸네일 누르면 재생) + 카드 아래 − 숫자 ＋ 로 손 든 수(0보다 크면 카드 강조) / how=ind: 반 → 번호 → 고르기 (stuPin 이면 🔑 PIN 6자리 → 반·번호 확인 → 고르기, 끝나면 다시 PIN 화면) / how=staff: 코드 → 직책 → 고르기. 종류별 화면: pick(카드 N개, 섞음) · elect(기호 번호, 1명 / **부문 선거**면 부문 제목 줄 + 부문마다 1명, 같은 부문을 또 누르면 바꿈, 거수 입력은 부문마다 합계 ≤ 학생 수) · rank(고른 순서 = 1위…, 섞음) · survey(질문 + 큰 보기 버튼) |
-| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 맨 위 **🗂️ 투표 고르기**(select) + [＋ 새 투표 만들기](지금 투표의 종류·점수·투표 대상 복사 또는 기본값, 후보·표는 복사 안 함). `selectPoll` 이 투표마다 데이터(PKEYS)만 다시 구독. 처음 들어올 때 예전 '투표 하나' 데이터를 `migrateOld` 로 polls/p1 에 옮김. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·🛡️ 보안 규칙(복사·콘솔 링크·최신 확인)·초기화) / 🔗 주소 |
+| `index.html` + `js/vote.js` + `css/vote.css` | 투표(아이패드). `?p=투표ID` 면 그 투표로 바로, 없으면 plist 의 **열린 투표 카드**(하나뿐이면 바로 들어감, 처음 화면에 '다른 투표 하기'). 첫 화면 버튼 = 투표 대상(groups) 순서. how=tally: 교직원 코드 → 반 → 개별 투표와 같은 카드(썸네일 누르면 재생) + 카드 아래 − 숫자 ＋ 로 손 든 수(0보다 크면 카드 강조) / how=ind: 반 → 번호 → 고르기 (stuPin 이면 🔑 PIN 6자리 → 반·번호 확인 → 고르기, 끝나면 다시 PIN 화면) / how=staff: 코드 → 직책 → 고르기. **👀 미리 보기 공개**(config.preview, 2026-12-14): 투표가 닫혀 있고 preview 면 처음 화면 대신 `previewScreen` — 후보·작품 카드(썸네일·번호·제목·설명, 누르면 재생, 투표 단추 없음)를 **제목 가나다순**(번호 순서는 반 순서와 겹칠 수 있어서)으로 + 🔍 제목 찾기 + 📺 모두 보기, '내 작품이 빠졌거나 틀렸으면 선생님께' 안내. 반·모둠 이름은 안 보임. 열린 투표 목록에도 '👀 미리 보기'로 나옴(plist.pv). 종류별 화면: pick(카드 N개, 섞음) · elect(기호 번호, 1명 / **부문 선거**면 부문 제목 줄 + 부문마다 1명, 같은 부문을 또 누르면 바꿈, 거수 입력은 부문마다 합계 ≤ 학생 수) · rank(고른 순서 = 1위…, 섞음) · survey(질문 + 큰 보기 버튼) |
+| `admin.html` + `js/admin.js` + `css/admin.css` | 관리자. 머리의 열기·닫기 단추 아래 **[👀 미리 보기]**(닫혀 있을 때만 보임, config.preview 켜고 끄기 — 투표를 열면 저절로 꺼짐). 맨 위 **🗂️ 투표 고르기**(select) + [＋ 새 투표 만들기](지금 투표의 종류·점수·투표 대상 복사 또는 기본값, 후보·표는 복사 안 함). `selectPoll` 이 투표마다 데이터(PKEYS)만 다시 구독. 처음 들어올 때 예전 '투표 하나' 데이터를 `migrateOld` 로 polls/p1 에 옮김. 📊 결과(참여 현황·단순 득표/설정 점수 두 순위·반별 몰표 보정 표·개표방송 공개·CSV) / 🎬 후보·작품(링크 한꺼번에 읽어오기 → 카드에 반·모둠·제목, 하나씩 추가는 유튜브·그림·설명 선택) / 📋 투표 기록(지우기, 비밀투표면 🔒 + 실명 기록 지우기) / ⚙️ 설정(제목·종류·개수·순위 점수·질문·1위 문구·비밀투표·점수 방식·투표 대상·교직원 코드·학급·직책·🛡️ 보안 규칙(복사·콘솔 링크·최신 확인)·초기화) / 🔗 주소 |
 | `result.html` + `js/result.js` + `css/result.css` | 개표방송(교실 TV). `?p=` 투표의 `public/result`만 읽음(없으면 가장 최근 공개, 다른 공개 결과는 처음 화면 버튼). 연출(3D 🏃 달리기(기본) · 🏊 수영 · 🏎️ 자동차 + 2D 📺 방송 막대 · 🏃 달리기 — 예전 이름 '3d'·'swim'·'car' 는 `normTheme` 이 3D 로 바꿈, 3D 를 못 켜면 같은 종목 2D)·시간 고르기 → 3·2·1 → 시간순으로 표 더하기 → 1위 + 꽃가루 + 순위표(3D 는 시상대). **🧪 샘플 미리보기**: `?demo=1`(선거)·`?demo=pick`·`?demo=survey` 또는 처음 화면 버튼 — `makeDemo` 가 표·선두 교체·저학년 투표함이 섞인 가짜 결과를 만든다(Firebase 안 씀, 샘플 중엔 공개 결과가 와도 화면 유지) |
 | `js/stage3d.js` | 🏟️ 3D 운동장(모듈, three.js 0.170 CDN) — **와글와글 팀게임(teamgamewagle) `js/stage3d.js`에서 가져와 줄인 것**(밤 운동장·꼬마 캐릭터·툰 재질·이름표 겹침 풀기). `Stage3D.ready(labels, nums, kind)`(kind = run·swim·car) → `race(values, max, tags, lead, live, plates)` → `podium(top, rest)`, `show(on)`, `setTop(px)`. 경기장(`buildTrack`)은 종목마다: 흙빛 트랙 / 수영장(물이 몸을 덮음·레인 로프·출발대·도착 벽, 자유형 `swim`·물에 서기 `tread`) / 아스팔트·연석(차에 태움 `gear`, `drive`). 셋 다 **출발·도착 아치** + 땅에 '출발'. 시상대 때는 경기장을 숨김(잔디 위). 후보 11개~·WebGL 없음·짧은 변 420px 미만·`?3d=0` 이면 `Stage3D.on=false` → 2D 달리기 |
 | `setup.html` + `js/setup.js` + `css/setup.css` | 다른 선생님 공유용: `#guide` 앱 소개 / `#connect` Firebase 연결 |
@@ -49,7 +49,7 @@ config.open=false면 투표·일괄 입력이 규칙에서 막힌다. 표가 하
 학교 공통은 최상위, 투표마다 다른 것은 `polls/{pid}/` 아래(아래 표의 config~public). 규칙도 `polls/$p` 아래에서 `root.child('polls/' + $p + '/config/…')` 처럼 자기 투표를 본다.
 
 ```
-plist/{pid}                {t:제목, o:순서, open, ico, pub?(공개 시각), at}  누구나 읽기 — 학생 첫 화면·결과 페이지의 투표 목록. admin `syncList` 가 config 에 맞춰 씀
+plist/{pid}                {t:제목, o:순서, open, pv?(👀 미리 보기 공개 중), ico, pub?(공개 시각), at}  누구나 읽기 — 학생 첫 화면·결과 페이지의 투표 목록. admin `syncList` 가 config 에 맞춰 씀
 adm                        데이터 없음. 관리자만 읽기 → 로그인 확인용
 polls/{pid}/pins/{PIN6}     '반/번호'(예 '6-1/07') — 🔑 학생 PIN 투표(config.stuPin). 관리자만 전체 읽기·쓰기, 학생은 자기 PIN 하나만 읽기(목록 못 봄). 🔗 주소 탭에서 만들기·인쇄(pinCardInit). votes 에 k(PIN)가 함께 저장되고 규칙이 pins/{k} === '$cls/$num' 확인. 실명 기록 지우기는 k 를 안 옮김
 polls/{pid}/cmode/{g-c}    ind|tally — 이 투표에서 그 반의 방식(예전 classes/{c}/mode 자리). 화면은 mergeMode 로 classes[c].mode 에 합쳐 씀
@@ -58,7 +58,7 @@ secret/pin                 관리자 비밀번호 (아무도 못 읽음)
 secret/staff               교직원 코드 (아무도 못 읽음). 교직원 투표·일괄 입력 기록의 k와 규칙이 비교
 hosts/{uid}                이 기기가 넣은 비밀번호 → 규칙이 secret/pin과 비교해 관리자로 인정
 config                     {title, open, type:pick|elect|rank|survey, pick:1~5(규칙이 표 개수 확인에 씀, elect는 1 또는 부문 수), rankPts:"3,2,1", secs?(부문 선거),
-                            self, tol, useW, secret, question, prize, stuPin?(학생 PIN 투표), view?(card|half — 후보 보기: 기본/사진 왼쪽·글 오른쪽 반반, 글은 fitText 로 칸에 맞춤), at, keyAt}  누구나 읽기
+                            self, tol, useW, secret, question, prize, stuPin?(학생 PIN 투표), preview?(👀 미리 보기 공개 — 닫혀 있을 때 후보만 보여 줌), view?(card|half — 후보 보기: 기본/사진 왼쪽·글 오른쪽 반반, 글은 fitText 로 칸에 맞춤), at, keyAt}  누구나 읽기
 groups/{gID}               {name, sub, ico, how:ind|tally|staff, w(0~10), o(순서), cls:{'5-1':true}}  = 첫 화면 버튼. 반은 한 그룹에만, staff 그룹은 하나만
 classes/{g-c}              {n, nums:{01:true…}}  학교 공통. (mode 는 이제 polls/{pid}/cmode)
 staff/{sNN}                {r:직책, o, cls?}

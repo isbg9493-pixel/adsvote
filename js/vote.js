@@ -44,7 +44,7 @@ function boot() {
     V.plist = v || {};
     if (V.pid && !V.plist[V.pid]) { V.pid = ''; FB.setPoll(''); }        // 지금 투표가 지워짐
     if (!V.pid) return choose();
-    if (V.screen === 'home') home();                                   // '다른 투표' 버튼 갱신
+    if (V.screen === 'home' || V.screen === 'preview') home();                                   // '다른 투표' 버튼 갱신
   }, function () {
     main().innerHTML = '<section class="hero fadein"><div class="hero-ico">🛠️</div><h1>준비하고 있어요</h1><p class="muted">선생님이 투표 앱을 고치는 중이에요. 잠시 뒤에 새로고침해 주세요.</p></section>';
   });
@@ -54,8 +54,8 @@ function boot() {
   };
 }
 function openPids() {
-  return Object.keys(V.plist || {}).filter(function (k) { return V.plist[k].open; })
-    .sort(function (a, b) { return (V.plist[a].o || 0) - (V.plist[b].o || 0); });
+  return Object.keys(V.plist || {}).filter(function (k) { return V.plist[k].open || V.plist[k].pv; })   // 👀 미리 보기 공개도 목록에
+    .sort(function (a, b) { return (V.plist[a].o || 0) - (V.plist[b].o || 0) || (V.plist[a].open ? 0 : 1) - (V.plist[b].open ? 0 : 1); });
 }
 /** 투표 고르기: 주소에 정해진 투표 → 그것 / 열린 투표 하나 → 바로 / 여럿 → 카드 */
 function choose() {
@@ -72,7 +72,7 @@ function choose() {
     '<p class="muted">' + (ids.length ? '선생님이 알려 준 투표를 눌러 주세요.' : '선생님이 투표를 열어 주시면 여기에 나와요.') + '</p></section>' +
     '<div class="paths fadein">' + ids.map(function (k) {
       var l = V.plist[k];
-      return '<button class="path" data-p="' + k + '"><span>' + esc(l.ico || '🗳️') + '</span><b>' + esc(l.t) + '</b><small>🟢 투표 중</small></button>';
+      return '<button class="path' + (l.open ? '' : ' pv') + '" data-p="' + k + '"><span>' + esc(l.ico || '🗳️') + '</span><b>' + esc(l.t) + '</b><small>' + (l.open ? '🟢 투표 중' : '👀 미리 보기 (투표는 아직)') + '</small></button>';
     }).join('') + '</div>';
   main().querySelectorAll('[data-p]').forEach(function (b) { b.onclick = function () { enter(b.dataset.p); }; });
 }
@@ -107,7 +107,7 @@ function mergeMode() {
 /** 데이터가 바뀌면 지금 화면만 다시 그린다(고르는 중에는 흐트러지지 않게 최소한만) */
 function refresh(k) {
   $('appTitle').textContent = C().title;
-  if (V.screen === 'home') home();
+  if (V.screen === 'home' || V.screen === 'preview') home();
   else if (V.screen === 'nums' && (k === 'voted' || k === 'classes')) nums(V.who.cls);
   else if (V.screen === 'roles' && (k === 'svoted' || k === 'staff')) roles();
   else if (V.screen === 'tallyPick' && (k === 'tallied' || k === 'classes' || k === 'groups')) tallyPick();
@@ -144,6 +144,7 @@ function needWord() { var c = C(); return c.type === 'elect' ? (c.secs.length ? 
 
 /* ───────── 처음 화면 ───────── */
 function home() {
+  if (C().preview) return previewScreen();
   V.screen = 'home'; V.who = null; V.picks = []; setWho(''); hideBar();
   var c = C(); $('appTitle').textContent = c.title;
   var n = workIds().length, minN = c.pick + (c.type === 'survey' ? 0 : 0);
@@ -178,6 +179,42 @@ function home() {
     };
   });
   $('allV').onclick = function () { openPlayer(workIds(), 0, null); };
+}
+
+/* ───────── 👀 미리 보기 공개 (config.preview, 2026-12-14) ─────────
+   투표를 열기 전에 후보·작품만 먼저 보여 준다(투표 단추 없음). 영상이 많아서 미리 보고,
+   내 작품이 빠지거나 틀린 게 없는지 학생이 스스로 확인하게. 반·모둠 이름은 보여 주지 않는다(투표 화면과 같은 약속).
+   차례는 제목 가나다순(번호 순서는 반 순서와 겹칠 수 있어서) + 제목 찾기 칸. */
+var pvQ = '';
+function previewScreen() {
+  var c = C(); V.screen = 'preview'; V.who = null; V.picks = []; setWho(''); hideBar(); $('appTitle').textContent = c.title;
+  var ids = workIds().slice().sort(function (a, b) { return String(V.works[a].title || '').localeCompare(String(V.works[b].title || ''), 'ko') || V.works[a].no - V.works[b].no; });
+  main().innerHTML =
+    '<section class="hero fadein"><div class="hero-ico">👀</div><h1>' + esc(c.title) + '</h1>' +
+    '<div class="state pv">👀 미리 보기 기간이에요 · 투표는 아직 할 수 없어요</div>' +
+    '<p class="muted pv-how">' + esc(c.T.opt) + ' ' + ids.length + '개를 미리 볼 수 있어요. <b>내 ' + esc(c.T.opt) + '이(가) 빠졌거나 제목·영상이 틀렸으면 선생님께 알려 주세요.</b></p></section>' +
+    (ids.length ? '<div class="pv-tools"><input type="search" id="pvQ" placeholder="🔍 제목으로 찾기" value="' + esc(pvQ) + '" aria-label="제목으로 찾기">' +
+      '<button class="btn ghost sm" id="pvAll">📺 모두 보기 (연속 재생)</button></div>' +
+      '<div class="pv-grid" id="pvGrid"></div><p class="muted center" id="pvNone" hidden>찾는 제목이 없어요. 빠졌으면 선생님께 알려 주세요.</p>'
+      : '<p class="muted center">아직 올라온 ' + esc(c.T.opt) + '이(가) 없어요.</p>') +
+    (!V.fixed && openPids().filter(function (k) { return k !== V.pid; }).length ? '<button class="btn ghost sm allv" id="otherP">🗂️ 다른 투표 보기</button>' : '');
+  function draw() {
+    var g = $('pvGrid'); if (!g) return;
+    var q = pvQ.replace(/\s+/g, '').toLowerCase();
+    var shown = ids.filter(function (id) { return !q || String(V.works[id].title || '').replace(/\s+/g, '').toLowerCase().indexOf(q) >= 0; });
+    g.innerHTML = shown.map(function (id) {
+      var w = V.works[id];
+      var pic = w.yt ? '<img src="' + ytThumb(w.yt) + '" alt="" loading="lazy"><span class="play">▶</span>' : w.img ? imgTag(w.img) : '<span class="pv-num">' + w.no + '</span>';
+      return '<button class="pv-card" data-v="' + id + '"><span class="pv-pic">' + pic + '</span><span class="pv-tx"><small>' + esc(lbl(w.no)) + '</small><b>' + esc(w.title || '') + '</b>' +
+        (w.desc ? '<em>' + esc(w.desc) + '</em>' : '') + '</span></button>';
+    }).join('');
+    $('pvNone').hidden = !!shown.length;
+    g.querySelectorAll('[data-v]').forEach(function (b) { b.onclick = function () { openPlayer(shown, shown.indexOf(b.dataset.v), null); }; });
+  }
+  draw();
+  if ($('pvQ')) $('pvQ').oninput = function () { pvQ = $('pvQ').value; draw(); };
+  if ($('pvAll')) $('pvAll').onclick = function () { openPlayer(ids, 0, null); };
+  if ($('otherP')) $('otherP').onclick = function () { V.offs.forEach(function (off) { try { off(); } catch (e) {} }); V.offs = []; V.pid = ''; FB.setPoll(''); V.ready = false; choose(); };
 }
 
 /* ───────── 🔑 학생: PIN 넣기 (config.stuPin) ─────────

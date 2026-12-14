@@ -88,6 +88,9 @@
         },
         "$other": {
           ".validate": false
+        },
+        "pv": {
+          ".validate": "newData.isBoolean()"
         }
       }
     },
@@ -149,6 +152,9 @@
           },
           "secs": {
             ".validate": "newData.isString() && newData.val().length <= 120"
+          },
+          "preview": {
+            ".validate": "newData.isBoolean()"
           }
         },
         "groups": {
@@ -409,7 +415,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261214c'",
+        ".read": "$v === 'r20261214d'",
         ".write": false
       }
     }

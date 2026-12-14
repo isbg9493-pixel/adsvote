@@ -125,3 +125,9 @@ details.card.one summary{cursor:pointer;color:var(--main)}
 .wform .photo-row .plabel{font-weight:700;font-size:14px}
 .wform label.pbtn{display:inline-flex;flex-direction:row;cursor:pointer;font-size:15px}
 #ePrev img{max-height:120px;border-radius:8px}
+/* 👀 미리 보기 공개 단추 (열기·닫기 단추 아래) */
+.tg-col{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+.pv-tg{padding:6px 12px;font-size:14px;border-radius:12px;display:flex;flex-direction:column;align-items:center;line-height:1.2;background:#eef1f8;color:#2c4a9a;font-weight:800}
+.pv-tg small{font-size:11px;font-weight:600;opacity:.8}
+.pv-tg.on{background:#2c4a9a;color:#fff}
+.pv-tg[hidden]{display:none}

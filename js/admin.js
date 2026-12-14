@@ -117,6 +117,7 @@ function syncList() {
   var l = A.plist[A.pid] || {}, T = TYPES[c.type] || TYPES.pick, up = {};
   if (l.t !== c.title) up.t = String(c.title).slice(0, 40);
   if (!!l.open !== !!c.open) up.open = !!c.open;
+  var pv = !c.open && !!c.preview; if (!!l.pv !== pv) up.pv = pv;   // 👀 미리 보기 공개 → 학생 첫 화면 목록에
   if (l.ico !== T.ico) up.ico = T.ico;
   if (l.o === undefined) up.o = 0;
   if (Object.keys(up).length) FB.update('plist/' + A.pid, up).catch(function (e) { console.warn('[plist]', e); });
@@ -255,12 +256,13 @@ function shell() {
   main().innerHTML = '<div class="pollbar"><label>🗂️ 투표 고르기 <select id="pSel"></select></label><small class="muted" id="pInfo"></small>' +
     '<span style="flex:1"></span><button class="btn main sm" id="pNew">＋ 새 투표 만들기</button></div>' +
     '<header class="ahead"><div><b><span id="hIco"></span> <span id="hTitle"></span></b><small id="hType">관리자</small></div>' +
-    '<button class="open-tg" id="openTg"></button></header>' +
+    '<div class="tg-col"><button class="open-tg" id="openTg"></button><button class="pv-tg" id="pvTg" title="투표는 못 하고 후보·작품만 학생에게 보여 줘요"></button></div></header>' +
     '<nav class="tabs">' + [['result', '📊 결과'], ['works', '🎬 후보·작품'], ['log', '📋 투표 기록'], ['set', '⚙️ 설정'], ['addr', '🔗 주소']].map(function (t) {
       return '<button data-t="' + t[0] + '">' + t[1] + '</button>';
     }).join('') + '</nav><section id="tab" class="tab"></section>';
   main().querySelectorAll('.tabs button').forEach(function (b) { b.onclick = function () { A.tab = b.dataset.t; drawTab(); }; });
   $('openTg').onclick = toggleOpen;
+  $('pvTg').onclick = togglePreview;
   $('pSel').onchange = function () { selectPoll($('pSel').value); };
   $('pNew').onclick = newPoll;
   drawPollBar();
@@ -274,6 +276,18 @@ function drawHead() {
   var b = $('openTg');
   b.className = 'open-tg ' + (c.open ? 'on' : 'off');
   b.innerHTML = c.open ? '🟢 투표 중 <small>눌러서 닫기</small>' : '🔒 닫힘 <small>눌러서 열기</small>';
+  // 👀 미리 보기 공개: 닫혀 있을 때만 쓸 수 있다(열면 저절로 꺼짐)
+  var pb = $('pvTg'); if (!pb) return;
+  pb.hidden = !!c.open;
+  pb.className = 'pv-tg ' + (c.preview ? 'on' : 'off');
+  pb.innerHTML = c.preview ? '👀 미리 보기 공개 중 <small>눌러서 끄기</small>' : '👀 미리 보기 <small>투표 없이 작품만 공개</small>';
+}
+function togglePreview() {
+  var c = C(), v = !c.preview;
+  if (c.open) return toast('투표가 열려 있을 때는 미리 보기를 따로 켤 필요가 없어요.');
+  if (v && !Object.keys(A.d.works || {}).length) return toast(c.T.opt + '을(를) 먼저 넣어 주세요.');
+  if (v && !confirm('후보·작품을 학생들에게 미리 보여 줄까요?\n투표는 할 수 없고, 보기만 해요. (반·모둠 이름은 안 보여요)')) return;
+  FB.update('config', { preview: v, at: FB.now() }).then(function () { toast(v ? '미리 보기를 공개했어요. 학생 화면에서 볼 수 있어요.' : '미리 보기를 껐어요.'); }, function (e) { toast(/permission/i.test(String(e && e.message)) ? '보안 규칙을 새로 게시해 주세요(⚙️ 설정 → 규칙 복사).' : '저장하지 못했어요.', 5000); });
 }
 function toggleOpen() {
   var c = C(), o = !c.open;
@@ -289,7 +303,8 @@ function toggleOpen() {
     if (!c.keyAt && hasHow('staff', 'tally')) toast('⚠️ 교직원 코드를 아직 안 정했어요. 교직원 투표·일괄 입력이 안 돼요(⚙️ 설정).', 5000);
   }
   if (!o && !confirm('투표를 닫을까요? 닫으면 아무도 투표할 수 없어요.')) return;
-  FB.update('config', { open: o, at: FB.now() }).then(function () { toast(o ? '투표를 열었어요!' : '투표를 닫았어요.'); });
+  var up = { open: o, at: FB.now() }; if (o && c.preview) up.preview = false;   // 투표를 열면 미리 보기는 끔(닫은 뒤 다시 미리 보기로 돌아가지 않게)
+  FB.update('config', up).then(function () { toast(o ? '투표를 열었어요!' : '투표를 닫았어요.'); });
 }
 function hasHow() { var hs = [].slice.call(arguments), g = A.d.groups || {}; return Object.keys(g).some(function (k) { return hs.indexOf(g[k].how) >= 0; }); }
 function onData(k) {
@@ -1054,7 +1069,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261214c';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261214d';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';
