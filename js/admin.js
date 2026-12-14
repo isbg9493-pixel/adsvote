@@ -423,22 +423,44 @@ function tabResult() {
         '<label>개표 시간 <select id="pDur"><option value="30">30초</option><option value="60" selected>1분</option><option value="90">1분 30초</option><option value="120">2분</option></select></label>' +
         '<label>마지막 순위표 <select id="pTop"><option value="3">3위까지</option><option value="5">5위까지</option><option value="0">전체</option></select></label>' +
         '<label class="ck"><input type="checkbox" id="pScore" checked> 점수 보이기</label>' +
-        '<label class="ck"><input type="checkbox" id="pCls"' + (c.type === 'pick' || c.type === 'rank' ? ' checked' : '') + '> 반 이름 보이기</label></div>' +
+        '<label class="ck"><input type="checkbox" id="pCls"' + (c.type === 'pick' || c.type === 'rank' ? ' checked' : '') + '> 반 이름 보이기</label>' +
+        '<label>⏰ 함께 시작 <input type="time" id="pAt"></label></div>' +
+      '<p class="hint">⏰ <b>함께 시작</b>: 시각을 정하면 결과 페이지 링크를 연 <b>모든 교실이 그 시각에 같이</b> 시작해요(연출·개표 시간은 여기서 고른 대로, 멈춤 단추 없음). 비워 두면 교실마다 [개표 시작]을 눌러요.</p>' +
       '<p class="hint">결과 화면에서도 연출과 개표 시간을 바꿀 수 있어요.' + (c.secs.length ? ' <b>부문 선거는 부문마다 하나씩 공개해요</b>(예: 차기 6학년 공개 → 개표방송 → 차기 5학년 공개 → 개표방송).' : '') + '</p>' +
       '<div class="row" style="margin-top:12px"><button class="btn yellow" id="pGo">📢 결과 공개하기</button>' +
       (pub ? '<button class="btn danger" id="pOff">공개 내리기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { p: A.pid })) + '">결과 페이지 열기 ↗</a>' : '') +
       '<button class="btn ghost" id="csv">📥 CSV 내려받기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { demo: '1' })) + '">🧪 샘플로 개표방송 미리보기 ↗</a></div>' +
-      (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '설정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' : '') + '</div>';
+      (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '설정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' +
+        '<div class="row go-row"><b>' + (pub.go ? '⏰ ' + goText(pub.go) + ' 함께 시작' + (pub.go < FB.now() ? ' (지났어요)' : '') : '⏰ 함께 시작 안 함 — 교실마다 시작') + '</b>' +
+        '<button class="btn ghost sm" id="goSet">⏰ 위 시각으로 바꾸기</button>' + (pub.go ? '<button class="btn ghost sm" id="goOff">함께 시작 끄기</button>' : '') + '</div>' : '') + '</div>';
   if (pub) { $('pTheme').value = ({ '3d': 'run3d', swim: 'swim3d', car: 'car3d' })[pub.theme] || pub.theme || 'run3d'; $('pDur').value = String(pub.dur || 60); }
+  if (pub && pub.go) { var gd = new Date(pub.go); $('pAt').value = pad2(gd.getHours()) + ':' + pad2(gd.getMinutes()); }
+  if ($('goSet')) $('goSet').onclick = function () {
+    var go = goFrom(); if (go === false) return;
+    if (!go) return toast('⏰ 함께 시작 칸에 시각을 먼저 넣어 주세요.');
+    FB.set('public/result/go', go).then(function () { toast('⏰ ' + goText(go) + '에 모든 결과 화면이 함께 시작해요.', 4000); }, function (e) { toast('바꾸지 못했어요: ' + (e.code || e.message)); });
+  };
+  if ($('goOff')) $('goOff').onclick = function () {
+    FB.remove('public/result/go').then(function () { $('pAt').value = ''; toast('함께 시작을 껐어요. 교실마다 [개표 시작]을 눌러요.'); });
+  };
 
   $('pGo').onclick = function () { publish(R); };
   if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.remove('public/result').then(function () { FB.remove('plist/' + A.pid + '/pub').catch(function () {}); toast('공개를 내렸어요.'); }); };
   $('csv').onclick = function () { downloadCSV(R); };
 }
 /** 결과 공개: 결과 페이지는 투표 원본을 읽지 못하므로, 필요한 것(작품·시간순 사건·마지막 순위)만 사진처럼 저장 */
+/** ⏰ 함께 시작 칸 → 오늘 그 시각(서버 시각 ms). 비었으면 0, 이미 지났으면 false(안내) */
+function goFrom() {
+  var v = $('pAt') && $('pAt').value; if (!v) return 0;
+  var m = v.split(':'), d = new Date(FB.now()); d.setHours(Number(m[0]), Number(m[1]), 0, 0);
+  if (d.getTime() < FB.now() + 15000) { toast('⏰ 함께 시작 시각이 이미 지났거나 너무 가까워요. 조금 뒤 시각으로 정해 주세요.', 4500); return false; }
+  return d.getTime();
+}
+function goText(ms) { var d = new Date(ms); return (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes()); }
 function publish(R) {
   var c = C(), mode = $('pMode').value, top = Number($('pTop').value), list = mode === 'raw' ? R.raw : R.score, win = mode === 'raw' ? R.rawWin : R.scoreWin;
   if (!R.totalVotes) return toast('아직 표가 없어요.');
+  var go = goFrom(); if (go === false) return;
   if (c.open && !confirm('투표가 아직 열려 있어요. 그래도 지금까지의 결과로 공개할까요?')) return;
   var works = A.d.works || {}, showCls = $('pCls').checked, opts = {};
   // 부문 선거: 고른 부문의 후보·표만 공개(결과 페이지는 한 번에 한 부문)
@@ -466,9 +488,11 @@ function publish(R) {
     theme: $('pTheme').value, dur: Number($('pDur').value),
     opts: opts, ev: ev, rows: rows, winners: showCls ? win.classes : [], winWorks: win.works.map(function (r) { return r.id; }),
     unit: mode === 'raw' || (c.type !== 'rank' && !c.useW && !c.self) ? '표' : '점',
+    go: go || null,
     total: sec ? R.rows.filter(function (r) { return r.sec === sec; }).reduce(function (a, r) { return a + r.raw; }, 0) : R.totalVotes, t0: t0, at: FB.now()
   };
-  FB.set('public/result', data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); toast('결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 4500); },
+  if (!data.go) delete data.go;   // Firebase 는 null 필드를 안 받는 곳이 있어 아예 뺌
+  FB.set('public/result', data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); toast(data.go ? '결과를 공개했어요! ' + goText(data.go) + '에 결과 링크를 연 모든 화면이 함께 시작해요.' : '결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 5000); },
     function (e) { toast('공개하지 못했어요: ' + (e.code || e.message)); });
 }
 function downloadCSV(R) {

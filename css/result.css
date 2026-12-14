@@ -170,3 +170,8 @@ body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
 .s3-plate .pv strong{font-family:var(--display);font-weight:400;color:var(--yellow);font-size:1.5em}
 .s3-plate.lead{background:rgba(70,52,0,.9);box-shadow:0 0 0 3px var(--sun),0 6px 18px rgba(0,0,0,.35)}
 .s3-tag.rc b{font-size:clamp(13px,1.1vw,20px);padding:.05em .55em}
+
+/* ⏰ 함께 시작 기다리기 — 남은 시간이 주인공(교실 TV 멀리서도 보이게) */
+.go-wait .go-when{font-size:clamp(22px,2.6vw,34px);opacity:1}
+.go-wait .go-when b{color:var(--yellow)}
+.go-left{font-size:clamp(90px,16vw,220px);font-weight:900;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums;margin:6px 0 10px}

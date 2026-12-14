@@ -11,12 +11,15 @@
  *    처음엔 천천히 → 가운데 빠르게 → 마지막 10%는 다시 천천히(긴장감). 화면 위에 그 표가 들어온 실제 시각을 보여 준다.
  *  - 달리기 연출은 '최종 1위 점수 = 결승선'이라 마지막 표에서 1위가 결승선을 밟는다. 막대 연출은 지금 1위 = 가득.
  *  - 끝나면 1위(당선·수상 학급) + 꽃가루 + 순위표(3D 는 시상대). 공개가 바뀌면 처음 화면으로 돌아간다.
+ *  - ⏰ 함께 시작(public/result.go = 서버 시각 ms, 2026-12-14): 관리자가 시각을 정하면 이 링크를 연 모든 교실이 그 시각에
+ *    같은 연출·개표 시간으로 동시에 시작한다(FB.now = 서버 시계 기준). 늦게 연 교실은 지금 진행 중인 지점부터 이어서 본다.
+ *    함께 볼 때는 멈춤·결과로 단추와 '결과만 바로 보기'를 숨긴다(다른 교실보다 먼저 1위를 알지 않게).
  */
 'use strict';
 
 var FX = { raf: 0 };   // 꽃가루 (맨 위에 둬야 샘플 주소로 바로 열 때도 쓸 수 있음)
 var RS = { real: null, res: null, demo: '', theme: '', dur: 0, raf: 0, playing: false, use3d: false,
-  pid: '', plist: null, off: null };   // 여러 투표: 지금 보는 투표·투표 목록·구독 끊기
+  pid: '', plist: null, off: null, goT: 0, fin: false, sync: false };   // goT: 함께 시작 기다리는 타이머, fin: 마지막 화면   // 여러 투표: 지금 보는 투표·투표 목록·구독 끊기
 var main = function () { return $('main'); };
 var COLORS = ['#ff5d5d', '#3b82f6', '#ffc93c', '#22c48a', '#a855f7', '#ff8a3d', '#06b6d4', '#ec4899', '#84cc16', '#94a3b8', '#f43f5e', '#6366f1'];
 /* 연출: 3D 셋(운동장 위 달리기·수영장·자동차 경주) + 2D 둘. swim·car(2D)는 3D 를 못 켤 때 대신 쓰는 것이라 버튼에는 안 보인다 */
@@ -42,7 +45,7 @@ fbReady.then(function () {
     RS.plist = v || {};
     var want = RS.plist[q] ? q : (RS.pid && RS.plist[RS.pid] ? RS.pid : latestPub());
     if (want !== RS.pid) watch(want);
-    else if (!RS.playing && !RS.demo) idle();   // 다른 결과 버튼 갱신
+    else if (!RS.playing && !RS.demo && !RS.fin) idle();   // 다른 결과 버튼 갱신(마지막 화면은 그대로)
   }, function () { watch(''); });              // 예전 규칙(투표 하나)이면 예전 자리를 본다
 }, function (e) {
   // Firebase 연결이 안 돼도 샘플 미리보기는 되게
@@ -65,7 +68,7 @@ function watch(pid) {
     if (RS.pid !== pid) return;
     RS.real = v || null;
     if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
-    stop(); setRes(RS.real); idle();
+    stop(); RS.solo = false; setRes(RS.real); idle();
   }, function () { if (!RS.demo) idle(); });
 }
 /** 공개된 다른 투표 결과로 바꾸는 버튼 */
@@ -81,6 +84,7 @@ function setRes(v) {
   if (v) { RS.theme = normTheme(RS.theme || v.theme); RS.dur = RS.dur || v.dur || 60; }
 }
 function stop() {
+  clearTimeout(RS.goT); RS.goT = 0; RS.fin = false; RS.sync = false;
   RS.playing = false; cancelAnimationFrame(RS.raf); stopFx(); document.body.className = 'rbody';
   if (S3()) { S3().show(false); S3().idle(); }
   RS.use3d = false;
@@ -145,6 +149,7 @@ function idle() {
     main().innerHTML = '<section class="wait fadein"><div class="w-ico">🗳️</div><h1>결과 발표를 기다리고 있어요</h1><p>투표가 끝나면 이 화면에 개표방송이 나와요.</p>' + demoBtns + '</section>';
     bindDemo(); return;
   }
+  if (r.go && !RS.demo && !RS.solo) return goWait();
   var n = Object.keys(r.opts).length, can3d = !!S3() && n <= MAX_LANES;
   var th = THEMES[RS.theme].kind && !can3d ? THEMES[RS.theme].alt : RS.theme;   // 3D 를 못 켜면 같은 종목 2D 로
   main().innerHTML = '<section class="wait fadein"><p class="r-tag">' + (RS.demo ? '🧪 샘플 · ' : '') + esc(r.title) + '</p>' +
@@ -165,6 +170,32 @@ function idle() {
   $('skip').onclick = function () { RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; finale(); };
   bindDemo();
 }
+/* ───────── ⏰ 함께 시작: 정한 시각까지 기다렸다가 모든 교실이 같이 ─────────
+   연출·개표 시간은 관리자가 공개할 때 고른 것으로 고정(시간이 다르면 끝나는 때가 달라지니까). */
+function goWait() {
+  var r = RS.res; clearTimeout(RS.goT);
+  RS.theme = normTheme(r.theme); RS.dur = r.dur || 60;
+  var n = Object.keys(r.opts).length, can3d = !!S3() && n <= MAX_LANES;
+  var th = THEMES[RS.theme].kind && !can3d ? THEMES[RS.theme].alt : RS.theme;
+  var left = r.go - FB.now(), late = -left;
+  if (late > RS.dur * 1000 + 4000) { RS.sync = true; RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; return finale(); }   // 이미 끝난 개표 → 결과
+  if (left <= 2700) return begin(th, true);                                                                    // 곧 시작(또는 진행 중) → 바로 이어서
+  var d = new Date(r.go), when = (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes());
+  main().innerHTML = '<section class="wait fadein go-wait"><p class="r-tag">' + esc(r.title) + '</p>' +
+    (r.question ? '<p class="r-q">' + esc(r.question) + '</p>' : '') +
+    '<h1>📺 개표방송</h1><p class="go-when">⏰ <b>' + when + '</b>에 모든 교실이 함께 시작해요</p>' +
+    '<div class="go-left" id="goLeft"></div>' +
+    '<p class="note">' + THEMES[th].name + ' · ' + (RS.dur < 60 ? RS.dur + '초' : (RS.dur / 60) + '분') + ' · 총 ' + r.total + '표<br>화면을 켜 둔 채 기다려 주세요. 시각이 되면 저절로 시작해요.</p>' +
+    otherBtns() + '</section>';
+  bindDemo();
+  (function t() {
+    var ms = r.go - FB.now();
+    if (ms <= 2700) return begin(th, true);
+    var sec = Math.ceil(ms / 1000), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
+    if ($('goLeft')) $('goLeft').textContent = (h ? h + ':' + pad2(m) : m) + ':' + pad2(s2);
+    RS.goT = setTimeout(t, 250);
+  })();
+}
 function bindDemo() {
   main().querySelectorAll('[data-pp]').forEach(function (b) { b.onclick = function () { stop(); watch(b.dataset.pp); }; });
   main().querySelectorAll('[data-demo]').forEach(function (b) { b.onclick = function () { startDemo(b.dataset.demo); }; });
@@ -178,13 +209,25 @@ function prep() {
   var final = {}; ids.forEach(function (id) { final[id] = 0; }); ev.forEach(function (e) { final[e.id] += e.v; });
   return { ids: ids, ev: ev, final: final };
 }
-function begin(th) {
+function begin(th, sync) {
   var P = prep(), r = RS.res;
+  RS.sync = !!sync;
   RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run';
   if (RS.use3d) {
     document.body.className = 'rbody th-3d';
     S3().show(true); S3().setTop(4);   // show 가 body 에 s3d 를 붙인다
     S3().ready(P.ids.map(function (id) { return shortName(r.opts[id]); }), P.ids.map(function (id) { return r.opts[id].no; }), RS.kind);
+  }
+  if (sync) {
+    // 함께 시작: 숫자도 서버 시각에 맞춰서(3·2·1 이 끝나는 순간 = 정한 시각). 늦게 열었으면 지난 만큼 건너뛰고 이어서
+    (function step2() {
+      var ms = r.go - FB.now();
+      if (ms <= 0) return race(th, P, -ms);
+      var k = Math.min(3, Math.ceil(ms / 850));
+      if (!main().querySelector('.cd[data-n="' + k + '"]')) main().innerHTML = '<div class="cd pop' + (RS.use3d ? ' cd3' : '') + '" data-n="' + k + '">' + k + '</div>';
+      RS.goT = setTimeout(step2, 40);
+    })();
+    return;
   }
   var n = 3;
   (function step() {
@@ -195,7 +238,7 @@ function begin(th) {
 }
 
 /* ───────── 개표 레이스 ───────── */
-function race(th, P) {
+function race(th, P, late) {
   var r = RS.res, ids = P.ids, ev = P.ev, final = P.final;
   var finalMax = Math.max.apply(null, ids.map(function (id) { return final[id]; }).concat([1e-9]));
   var color = {}; ids.forEach(function (id, i) { color[id] = COLORS[i % COLORS.length]; });
@@ -217,23 +260,23 @@ function race(th, P) {
           '<div class="ln-val"><b class="v"></b><small class="p"></small></div></div>';
       }).join('') + '</div>') +
     '<div class="ticker" id="ticker"></div>' +
-    '<div class="lv-ctl"><button class="btn ghost sm" id="pause">⏸ 잠깐 멈춤</button><button class="btn ghost sm" id="fast">⏩ 결과로</button></div></section>';
+    (RS.sync ? '' : '<div class="lv-ctl"><button class="btn ghost sm" id="pause">⏸ 잠깐 멈춤</button><button class="btn ghost sm" id="fast">⏩ 결과로</button></div>') + '</section>';
 
   var laneEl = {}; main().querySelectorAll('.lane').forEach(function (el) { laneEl[el.dataset.id] = el; });
   if (is3d) topFrom('.lv-prog');
   var cur = {}, shown = {}; ids.forEach(function (id) { cur[id] = 0; shown[id] = 0; });
-  var done = 0, leader = '', started = performance.now(), pausedAt = 0, pausedTotal = 0, lastTick = '', lastLeadTick = 0, last3d = 0;
+  var done = 0, leader = '', started = performance.now() - (late || 0), pausedAt = 0, pausedTotal = 0, lastTick = '', lastLeadTick = 0, last3d = 0;
   var D = RS.dur * 1000, E = ev.length;
   // 줄 순서: 레인 연출은 실제 경기처럼 자기 레인 고정(작품이 많아 다 못 보일 때만 순위대로),
   //          막대 연출은 순위대로 — 다만 0.8초에 한 번만 바꿔서 비슷할 때 줄이 깜박이며 겹치지 않게
   var fixedLanes = !isBar && ids.length <= MAX_LANES, shownOrder = ids.slice(), lastSort = 0;
   RS.playing = true;
 
-  $('pause').onclick = function () {
+  if ($('pause')) $('pause').onclick = function () {
     if (pausedAt) { pausedTotal += performance.now() - pausedAt; pausedAt = 0; this.textContent = '⏸ 잠깐 멈춤'; }
     else { pausedAt = performance.now(); this.textContent = '▶ 계속'; }
   };
-  $('fast').onclick = function () { RS.playing = false; cancelAnimationFrame(RS.raf); finale(); };
+  if ($('fast')) $('fast').onclick = function () { RS.playing = false; cancelAnimationFrame(RS.raf); finale(); };
 
   /* 진행 곡선: 처음 천천히 → 가운데 빠르게 → 끝 10%는 천천히 */
   function curve(p) {
@@ -326,6 +369,7 @@ function race(th, P) {
 /* ───────── 마지막: 1위 + 순위표 (3D 는 시상대) ───────── */
 function finale() {
   var r = RS.res; if (!r) return;
+  RS.fin = true;
   var rows = r.rows || [], tops = rows.filter(function (x) { return x.rank === 1; });
   var wins = (r.winners || []).map(clsName);
   var head = r.type === 'elect' ? (tops.length > 1 ? '공동 1위' : '🎉 당선') : r.type === 'survey' ? '가장 많이 고른 답' : wins.length ? (wins.length > 1 ? '공동 1위 학급' : '최고 작품 수상 학급') : (tops.length > 1 ? '공동 1위' : '1위');
@@ -369,7 +413,7 @@ function finale() {
       }).join('') + '</div>' +
       '<div class="center-row2"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button></div></section>';
   }
-  $('again').onclick = function () { stop(); idle(); };
+  $('again').onclick = function () { if (RS.res && RS.res.go) RS.solo = true; stop(); idle(); };   // 함께 본 뒤 다시 보기는 이 교실 혼자(정한 시각과 상관없이)
   if (use3d) topFrom('.winner.slim');
   fx();
 }
