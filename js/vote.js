@@ -281,7 +281,7 @@ function voteScreen() {
   if (c.secret) tips.push('🔒 비밀투표예요. 누구를 골랐는지 아무도 볼 수 없어요.');
   main().innerHTML = '<section class="fadein">' + head +
     (tips.length ? '<p class="notice">💡 ' + tips.join(' ') + '</p>' : '') +
-    '<div class="grid-work' + (c.type === 'survey' && !anyMedia() ? ' plain' : '') + '" id="gw"></div></section>';
+    '<div class="grid-work' + (c.type === 'survey' && !anyMedia() ? ' plain' : gridCls()) + '" id="gw"></div></section>';
   drawWorks();
   drawBar();
 }
@@ -291,9 +291,21 @@ function hasCls() { return workIds().some(function (id) { return V.works[id].cls
 /** 카드 윗부분: 유튜브 썸네일(▶) / 그림 / 둘 다 없으면 큰 번호 */
 function mediaHTML(wk, id, badge) {
   if (wk.yt) return '<button class="wk-thumb" data-play="' + id + '" aria-label="' + esc(lbl(wk.no)) + ' 보기"><img src="' + ytThumb(wk.yt) + '" alt="" loading="lazy"><span class="play">▶</span>' + badge + '</button>';
-  if (wk.img) return '<div class="wk-thumb img">' + imgTag(wk.img, ' loading="lazy"') + badge + '</div>';
-  return '<div class="wk-thumb num"><span class="bignum">' + wk.no + '</span>' + badge + '</div>';
+  if (wk.img) return '<button class="wk-thumb img" data-play="' + id + '" aria-label="' + esc(lbl(wk.no)) + ' 크게 보기">' + imgTag(wk.img, ' loading="lazy"') + '<span class="zoom">🔍</span>' + badge + '</button>';
+  return '<button class="wk-thumb num" data-play="' + id + '" aria-label="' + esc(lbl(wk.no)) + ' 크게 보기"><span class="bignum">' + wk.no + '</span>' + badge + '</button>';
 }
+/** 카드 글 부분(번호·제목·설명) — 눌러도 크게 보기. 반반 보기면 글 크기를 칸에 맞춤 */
+function infoHTML(wk, id) {
+  return '<div class="wk-info" data-play="' + id + '" role="button" tabindex="0"><div class="wk-no">' + esc(lbl(wk.no)) + '</div><div class="wk-t">' + esc(wk.title) + '</div>' +
+    (wk.desc ? '<div class="wk-d">' + esc(wk.desc) + '</div>' : '') + '</div>';
+}
+/** 반반 보기: 화면에 그린 뒤 카드마다 글 크기 맞추기 */
+function fitCards(root) {
+  if (C().view !== 'half' || !root) return;
+  root.querySelectorAll('.wk-info').forEach(function (el) { fitText(el, 26, 13); });
+}
+window.addEventListener('resize', function () { clearTimeout(window._fitT); window._fitT = setTimeout(function () { fitCards($('gw') || $('tl')); var f = document.querySelector('.pl-fit'); if (f) fitText(f, 40, 15); }, 150); });
+function gridCls() { return C().view === 'half' ? ' half' : ''; }
 function drawWorks() {
   var c = C(), plain = c.type === 'survey' && !anyMedia(), lastSec = -1;
   $('gw').innerHTML = V.order.map(function (id) {
@@ -315,13 +327,13 @@ function drawWorks() {
         (wk.desc ? '<small>' + esc(wk.desc) + '</small>' : '') + (on ? '<span class="opt-ck">✅</span>' : '') + '</button>';
     }
     return '<article class="wk' + (on ? ' on' : '') + '" data-id="' + id + '">' + mediaHTML(wk, id, badge) +
-      '<div class="wk-b"><div class="wk-no">' + esc(lbl(wk.no)) + '</div><div class="wk-t">' + esc(wk.title) + '</div>' +
-      (wk.desc ? '<div class="wk-d">' + esc(wk.desc) + '</div>' : '') +
+      '<div class="wk-b">' + infoHTML(wk, id) +
       '<button class="pick' + (on ? ' on' : '') + '" data-pick="' + id + '">' + (on ? (c.type === 'rank' ? '✅ ' + badgeTxt + ' (빼기)' : '✅ 골랐어요') : '☆ 고르기') + '</button></div></article>';
   }
   $('gw').querySelectorAll('[data-play]').forEach(function (b) {
     b.onclick = function () { openPlayer(V.order, V.order.indexOf(b.dataset.play), { onPick: togglePick, isPicked: function (id) { return V.picks.indexOf(id) >= 0; } }); };
   });
+  fitCards($('gw'));
   $('gw').querySelectorAll('[data-pick]').forEach(function (b) { b.onclick = function () { togglePick(b.dataset.pick); }; });
 }
 function togglePick(id) {
@@ -438,17 +450,17 @@ function tallyScreen(cls) {
     '학생 수 <b>' + n + '명</b> → 합계는 최대 <b>' + max + '표</b>, 하나에 최대 <b>' + n + '표</b>예요.</div>' +
     (anyVideo() ? '<div class="center" style="margin:10px 0"><button class="btn ghost sm" id="tPlay">📺 모두 보기 (연속 재생)</button></div>' : '') +
     /* 개별 투표와 같은 카드(썸네일을 누르면 영상 재생) — 아래 [☆ 고르기] 대신 − 숫자 ＋ */
-    '<div class="grid-work tgrid" id="tl">' + ids.map(function (id) {
+    '<div class="grid-work tgrid' + gridCls() + '" id="tl">' + ids.map(function (id) {
       var w = V.works[id], sh = '';
       if (c.secs.length && secOf(w) !== lastSec) { lastSec = secOf(w); sh = '<h3 class="sec-h">🗳️ ' + esc(c.secs[lastSec - 1] || '부문 없음') + '</h3>'; }
       return sh + '<article class="wk" data-card="' + id + '">' + mediaHTML(w, id, '') +
-        '<div class="wk-b"><div class="wk-no">' + esc(lbl(w.no)) + '</div><div class="wk-t">' + esc(w.title) + '</div>' +
-        (w.desc ? '<div class="wk-d">' + esc(w.desc) + '</div>' : '') +
+        '<div class="wk-b">' + infoHTML(w, id) +
         '<div class="step tstep"><button data-d="-1" data-id="' + id + '" aria-label="한 명 빼기">−</button><input type="number" inputmode="numeric" min="0" max="' + n + '" value="0" data-in="' + id + '" aria-label="손 든 학생 수"><button data-d="1" data-id="' + id + '" aria-label="한 명 더하기">＋</button></div></div></article>';
     }).join('') + '</div>' + keyRow() + '</section>';
   var plOpt = { count: { get: function (id) { return cnt[id]; }, set: function (id, v) { setVal(id, v); }, max: n } };   // 영상 창에서도 − 숫자 ＋
   if ($('tPlay')) $('tPlay').onclick = function () { openPlayer(ids, 0, plOpt); };
   main().querySelectorAll('#tl [data-play]').forEach(function (b) { b.onclick = function () { openPlayer(ids, ids.indexOf(b.dataset.play), plOpt); }; });
+  fitCards($('tl'));
   bindKeyRow(function () { tallyScreen(cls); });
   function sum() { var s = 0; ids.forEach(function (id) { s += cnt[id]; }); return s; }
   /** 부문 선거: 합계가 학생 수를 넘은 부문 이름 */
@@ -524,16 +536,28 @@ function openPlayer(list, idx, opt) {
   function draw() {
     var id = list[idx], w = V.works[id]; if (!w) return m.close();
     var picked = opt && !cn && opt.isPicked(id);
+    var half = C().view === 'half' && !w.yt;   // 영상은 넓게 봐야 하므로 반반에서 뺌
     var body = w.yt ? '<div class="vbox"><iframe src="' + ytEmbed(w.yt, true) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="' + esc(lbl(w.no)) + '"></iframe></div>'
       : w.img ? '<div class="pl-img">' + imgTag(w.img) + '</div>'
         : '<div class="pl-txt"><div class="bignum">' + w.no + '</div></div>';
-    $('pl').innerHTML = '<h3>' + esc(lbl(w.no)) + ' · ' + esc(w.title) + ' <small class="muted">(' + (idx + 1) + '/' + list.length + ')</small></h3>' + body +
-      (w.desc ? '<p class="pl-desc">' + esc(w.desc) + '</p>' : '') +
+    var top = half
+      ? '<p class="pl-cnt muted">' + (idx + 1) + ' / ' + list.length + '</p>' +
+        '<div class="pl-half"><div class="pl-l">' + (w.img ? imgTag(w.img) : '<div class="pl-txt"><div class="bignum">' + w.no + '</div></div>') + '</div>' +
+        '<div class="pl-r"><div class="pl-fit"><div class="pl-no">' + esc(lbl(w.no)) + '</div><div class="pl-t">' + esc(w.title) + '</div>' +
+        (w.desc ? '<div class="pl-d">' + esc(w.desc) + '</div>' : '') + '</div></div></div>'
+      : '<h3>' + esc(lbl(w.no)) + ' · ' + esc(w.title) + ' <small class="muted">(' + (idx + 1) + '/' + list.length + ')</small></h3>' + body +
+        (w.desc ? '<p class="pl-desc">' + esc(w.desc) + '</p>' : '');
+    $('pl').innerHTML = top +
       '<div class="pl-nav"><button class="btn ghost" id="plPrev"' + (idx > 0 ? '' : ' disabled') + '>◀ 이전</button>' +
       (cn ? '<div class="step tstep plstep"><button data-pd="-1" aria-label="한 명 빼기">−</button><input type="number" inputmode="numeric" min="0" max="' + cn.max + '" value="' + cn.get(id) + '" id="plCnt" aria-label="손 든 학생 수"><button data-pd="1" aria-label="한 명 더하기">＋</button></div>'
         : opt ? '<button class="btn ' + (picked ? 'yellow' : 'main') + '" id="plPick">' + (picked ? '✅ 골랐어요 (빼기)' : '☆ 고르기') + '</button>' : '<span></span>') +
       '<button class="btn ghost" id="plNext"' + (idx < list.length - 1 ? '' : ' disabled') + '>다음 ▶</button></div>' +
       (w.yt ? '<p class="hint center">영상이 안 나오면 학교 인터넷에서 유튜브가 막혀 있는지 확인해 주세요.</p>' : '');
+    if (half) {
+      // 사진이 늦게 뜨면 칸 크기가 바뀔 수 있어 한 번 더 맞춤
+      var fit = function () { fitText($('pl').querySelector('.pl-fit'), 40, 15); };
+      fit(); var im = $('pl').querySelector('.pl-l img'); if (im && !im.complete) im.onload = fit;
+    }
     $('plPrev').onclick = function () { idx--; draw(); };
     $('plNext').onclick = function () { idx++; draw(); };
     if (cn) {

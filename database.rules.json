@@ -138,6 +138,9 @@
           "prize": {
             ".validate": "newData.isString() && newData.val().length <= 60"
           },
+          "view": {
+            ".validate": "newData.val() === 'card' || newData.val() === 'half'"
+          },
           "$other": {
             ".validate": false
           },
@@ -392,7 +395,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261214a'",
+        ".read": "$v === 'r20261214b'",
         ".write": false
       }
     }

@@ -823,6 +823,10 @@ function tabSet() {
         '<label id="lQ" class="full">질문<input id="sQ" maxlength="120" value="' + esc(c.question) + '" placeholder="예: 쉬는 시간을 15분으로 늘리는 데 찬성하나요?"></label>' +
         '<label class="full">1위 안내 문구 <small class="muted">(결과 발표 때, 비워도 돼요)</small><input id="sPrize" maxlength="60" value="' + esc(c.prize) + '"></label></div>' +
       '<label class="ck"><input type="checkbox" id="sSecret"' + (c.secret ? ' checked' : '') + '> 🔒 비밀투표 — 관리자 화면에도 누가 무엇을 골랐는지 숨김</label>' +
+      '<div class="lab">🖼️ 후보 보기 방식 <small class="muted">(투표 화면 카드와, 눌렀을 때 크게 보는 창)</small>' +
+        '<div class="row" style="gap:16px;margin-top:6px">' +
+        '<label class="ck" style="margin:0"><input type="radio" name="sView" value="card"' + (c.view !== 'half' ? ' checked' : '') + '> 기본 — 사진 위, 글 아래</label>' +
+        '<label class="ck" style="margin:0"><input type="radio" name="sView" value="half"' + (c.view === 'half' ? ' checked' : '') + '> 반반 — 사진 왼쪽, 글 오른쪽 (글 크기 자동)</label></div></div>' +
       '<h3 class="h3">⚖️ 점수 산출 방식</h3><p class="hint">결과 탭에는 언제나 <b>단순 득표</b>(1번 고름 = 1표)와 아래 설정을 반영한 <b>설정 점수</b>가 나란히 나와요. 공개할 때 둘 중 하나를 골라요.</p>' +
       '<label class="ck"><input type="checkbox" id="sSelf"' + (c.self ? ' checked' : '') + '> 자기 반 몰표 보정 — 자기 반 것을 지나치게 많이 고른 반의 자기 반 표 가치를 줄임 (반이 있는 작품만)</label>' +
       '<label class="lab inl">허용 배수 <input id="sTol" type="number" min="1" max="5" step="0.5" value="' + c.tol + '" style="width:90px"> <small class="muted">클수록 너그러워요(기본 2)</small></label>' +
@@ -919,6 +923,7 @@ function saveConfig() {
   var up = {
     title: title, type: t, pick: pick, rankPts: t === 'rank' ? pts.slice(0, pick).join(',') : '',
     question: $('sQ').value.trim().slice(0, 120), prize: $('sPrize').value.trim().slice(0, 60),
+    view: ((main().querySelector('[name=sView]:checked') || {}).value) === 'half' ? 'half' : 'card',
     secret: $('sSecret').checked, self: $('sSelf').checked, useW: $('sUseW').checked, tol: tol, at: FB.now(),
     secs: secs.length ? secs.join(',') : null       // 부문 선거가 아니면 지움(규칙이 secs 가 있으면 부문을 확인함)
   };
@@ -1046,7 +1051,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261214a';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261214b';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';

@@ -57,7 +57,7 @@ secret/pin                 관리자 비밀번호 (아무도 못 읽음)
 secret/staff               교직원 코드 (아무도 못 읽음). 교직원 투표·일괄 입력 기록의 k와 규칙이 비교
 hosts/{uid}                이 기기가 넣은 비밀번호 → 규칙이 secret/pin과 비교해 관리자로 인정
 config                     {title, open, type:pick|elect|rank|survey, pick:1~5(규칙이 표 개수 확인에 씀, elect는 1 또는 부문 수), rankPts:"3,2,1", secs?(부문 선거),
-                            self, tol, useW, secret, question, prize, at, keyAt}  누구나 읽기
+                            self, tol, useW, secret, question, prize, view?(card|half — 후보 보기: 기본/사진 왼쪽·글 오른쪽 반반, 글은 fitText 로 칸에 맞춤), at, keyAt}  누구나 읽기
 groups/{gID}               {name, sub, ico, how:ind|tally|staff, w(0~10), o(순서), cls:{'5-1':true}}  = 첫 화면 버튼. 반은 한 그룹에만, staff 그룹은 하나만
 classes/{g-c}              {n, nums:{01:true…}}  학교 공통. (mode 는 이제 polls/{pid}/cmode)
 staff/{sNN}                {r:직책, o, cls?}

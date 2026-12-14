@@ -112,6 +112,7 @@ function cfgOf(c) {
     secret: c.secret === undefined ? type === 'elect' : !!c.secret,
     question: c.question || '',
     prize: c.prize === undefined ? (type === 'elect' ? '🎉 당선을 축하해요!' : '🍪 학급 전체에 간식을 드려요!') : String(c.prize),
+    view: c.view === 'half' ? 'half' : 'card',                     // 후보 보기: card(사진 위·글 아래) | half(사진 왼쪽·글 오른쪽 반반)
     keyAt: c.keyAt || 0
   };
 }
@@ -221,6 +222,20 @@ function shrinkPhoto(file) {
 }
 /** 그림 값이 저장 가능한지: 첨부 사진(data:) 또는 https 주소 */
 function isImgVal(s) { return /^data:image\/jpeg;base64,/.test(s) ? s.length <= PHOTO_LIMIT : /^https:\/\//.test(s) && s.length <= 500; }
+/** 글이 상자(el) 높이·너비에 꼭 맞게 글자 크기를 max→min px 사이에서 줄인다(반반 보기용).
+ *  상자는 높이가 정해져 있어야 함(CSS). 글이 짧으면 크게, 길면 작게 */
+function fitText(el, max, min) {
+  if (!el || !el.clientHeight) return;
+  var lo = min, hi = max;
+  el.style.fontSize = hi + 'px';
+  if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) return;
+  // 이분 탐색: 넘치지 않는 가장 큰 크기
+  for (var i = 0; i < 8; i++) {
+    var mid = (lo + hi) / 2; el.style.fontSize = mid + 'px';
+    if (el.scrollHeight <= el.clientHeight + 1 && el.scrollWidth <= el.clientWidth + 1) lo = mid; else hi = mid;
+  }
+  el.style.fontSize = Math.floor(lo) + 'px';
+}
 /** <img> 태그 — 외부 주소는 출처(Referer)를 안 보내야 네이버 블로그 등 사진이 안 깨짐 */
 function imgTag(src, extra) { return '<img src="' + esc(src) + '" alt="" referrerpolicy="no-referrer"' + (extra || '') + '>'; }
 
