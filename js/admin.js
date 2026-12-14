@@ -582,7 +582,8 @@ function tabWorks() {
         '<span class="muted" id="fPicInfo"></span></div>' +
       '<label class="full">또는 그림 주소 <small class="muted">(선택 · https://로 시작)</small><input id="fImg" placeholder="https://…/poster.png"></label></div>' +
       '<div class="row"><div id="fPrev" class="fprev"></div><button class="btn main" id="fAdd">＋ 추가</button></div></details>' +
-    '<div class="card"><h2>' + esc(opt) + ' 목록 <small class="muted" id="wCount"></small></h2><div id="wList"></div></div>';
+    '<div class="card"><div class="row between"><h2>' + esc(opt) + ' 목록 <small class="muted" id="wCount"></small></h2><button class="btn ghost sm" id="ytList">📋 영상 링크 모아 보기</button></div><div id="wList"></div></div>';
+  $('ytList').onclick = ytLinksModal;
   var fSec = function () { return $('fSec') ? Number($('fSec').value) : 0; };
   $('fNo').value = nextNo(fSec());
   if ($('fSec')) $('fSec').onchange = function () { $('fNo').value = nextNo(fSec()); };
@@ -718,6 +719,28 @@ function saveAllDrafts() {
   FB.update('', up).then(function () {
     A.drafts = []; saveDrafts(); drawDrafts(); toast(n + '편을 저장했어요!');
   }, function (e) { $('saveDrafts').disabled = false; toast('저장하지 못했어요: ' + (e.code || e.message)); });
+}
+/** 📋 등록된 영상 링크를 번호 순서대로 한 줄에 하나씩 (2026-12-14) — 창 안 글 칸에 보여 주고 [복사]
+ *  ('번호·제목 같이'를 켜면 '1번 제목 링크'). 클립보드가 막힌 기기도 글 칸에서 직접 골라 복사할 수 있다 */
+function ytLinksModal() {
+  var c = C(), w = A.d.works || {};
+  var ids = Object.keys(w).filter(function (id) { return w[id].yt; }).sort(function (a, b) { return secOf(w[a]) - secOf(w[b]) || w[a].no - w[b].no; });
+  if (!ids.length) return toast('유튜브 링크가 있는 ' + c.T.opt + '이 없어요.');
+  var text = function (full) {
+    return ids.map(function (id) { var x = w[id], u = 'https://youtu.be/' + x.yt; return full ? optLabel(c.type, x.no) + ' ' + (x.title || '') + ' ' + u : u; }).join('\n');
+  };
+  var m = openModal('<h3>📋 영상 링크 ' + ids.length + '개</h3><label class="ck"><input type="checkbox" id="ylFull"> 번호·제목 같이</label>' +
+    '<textarea id="ylTxt" rows="14" style="width:100%;font-size:13px" readonly></textarea>' +
+    '<div class="row" style="margin-top:8px"><button class="btn main" id="ylCopy">📋 복사</button><span class="muted">번호 순서대로예요.</span></div>', { wide: true });
+  var fill = function () { $('ylTxt').value = text($('ylFull').checked); };
+  fill(); $('ylFull').onchange = fill;
+  $('ylCopy').onclick = function () {
+    var t = $('ylTxt'); t.select();
+    (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(function () { toast('복사했어요.'); }, function () {
+      try { document.execCommand('copy'); toast('복사했어요.'); } catch (e) { toast('글 칸을 길게 눌러 직접 복사해 주세요.'); }
+    });
+  };
+  return m;
 }
 function thumbOf(x) { return x.yt ? '<img src="' + ytThumb(x.yt) + '" alt="">' : x.img ? imgTag(x.img) : '<div class="wl-num">' + x.no + '</div>'; }
 function drawWorkList() {
