@@ -1069,7 +1069,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261214d';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261214e';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';

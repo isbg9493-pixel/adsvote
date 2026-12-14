@@ -44,7 +44,9 @@ function boot() {
     V.plist = v || {};
     if (V.pid && !V.plist[V.pid]) { V.pid = ''; FB.setPoll(''); }        // 지금 투표가 지워짐
     if (!V.pid) return choose();
-    if (V.screen === 'home' || V.screen === 'preview') home();                                   // '다른 투표' 버튼 갱신
+    if (V.screen === 'home' || V.screen === 'preview') home();
+  // 반·번호·코드 고르는 중에 투표가 닫히면 처음 화면으로(작품도 더는 못 읽으므로)
+  else if ((k === 'config' || k === 'works') && !C().open && V.screen !== 'list') { toast('투표가 닫혔어요.'); home(); }                                   // '다른 투표' 버튼 갱신
   }, function () {
     main().innerHTML = '<section class="hero fadein"><div class="hero-ico">🛠️</div><h1>준비하고 있어요</h1><p class="muted">선생님이 투표 앱을 고치는 중이에요. 잠시 뒤에 새로고침해 주세요.</p></section>';
   });
@@ -82,19 +84,46 @@ function enter(pid) {
   V.pid = pid; FB.setPoll(pid); V.ready = false;
   V.config = V.groups = V.works = null; V.cmode = null; V.voted = {}; V.svoted = {}; V.tallied = {};
   main().innerHTML = '<p class="muted center" style="margin-top:40px">불러오는 중…</p>';
-  ['config', 'groups', 'cmode', 'works'].forEach(function (k) {
+  ['config', 'groups', 'cmode'].forEach(function (k) {
     V.offs.push(FB.on(k, function (v) {
       if (V.pid !== pid) return;
       if (k === 'cmode') { V.cmode = v || {}; mergeMode(); k = 'classes'; } else V[k] = v || {};
+      if (k === 'config') syncWorks(pid);
       if (V.ready) refresh(k); else tryReady();
     }));
   });
+  V.offs.push(function () { if (V.worksOff) { try { V.worksOff(); } catch (e) {} V.worksOff = null; } clearTimeout(V.worksRetry); });
   [['voted', 'voted'], ['svoted', 'svoted'], ['tallied', 'tallied']].forEach(function (x) {
     V.offs.push(FB.on(x[0], function (v) { if (V.pid !== pid) return; V[x[1]] = v || {}; if (V.ready) refresh(x[0]); }));
   });
 }
+/* 작품(works)은 규칙이 '열림 또는 미리 보기'일 때만 읽게 한다(2026-12-14) → 그때만 구독하고, 닫히면 끊고 비운다.
+   규칙이 닫힌 순간 구독을 끊으면(권한 없음) onErr 로 비우고, 아직 열려 있다고 보이면 잠깐 뒤 다시 붙는다(설정·규칙 도착 차이). */
+function worksWanted() { var c = V.config || {}; return c.open === true || c.preview === true; }
+function syncWorks(pid) {
+  clearTimeout(V.worksRetry);
+  if (!worksWanted()) {
+    if (V.worksOff) { try { V.worksOff(); } catch (e) {} V.worksOff = null; }
+    var had = V.works && Object.keys(V.works).length; V.works = {};
+    if (had && V.ready) refresh('works');
+    return;
+  }
+  if (V.worksOff) return;
+  if (!V.ready) V.works = null;   // 처음엔 작품을 받은 뒤에 화면을 그림(열린 뒤에는 받는 동안 예전 목록 유지)
+  V.worksOff = FB.on('works', function (v) {
+    if (V.pid !== pid) return;
+    V.works = v || {};
+    if (V.ready) refresh('works'); else tryReady();
+  }, function () {
+    if (V.pid !== pid) return;
+    V.worksOff = null; V.works = {};
+    if (V.ready) refresh('works'); else tryReady();
+    if (worksWanted()) V.worksRetry = setTimeout(function () { if (V.pid === pid) syncWorks(pid); }, 1500);
+  });
+}
 function tryReady() {
   if (V.ready || !V.pid) return;
+  if (V.config && !worksWanted() && !V.works) V.works = {};
   if (V.config && V.groups && V.works && V.cmode && V.cls0 && V.staff) { V.ready = true; mergeMode(); home(); }
 }
 /** 학급(공통) + 이 투표의 반 방식 → V.classes[c].mode */
@@ -108,6 +137,8 @@ function mergeMode() {
 function refresh(k) {
   $('appTitle').textContent = C().title;
   if (V.screen === 'home' || V.screen === 'preview') home();
+  // 반·번호·코드 고르는 중에 투표가 닫히면 처음 화면으로(작품도 더는 못 읽으므로)
+  else if ((k === 'config' || k === 'works') && !C().open && V.screen !== 'list') { toast('투표가 닫혔어요.'); home(); }
   else if (V.screen === 'nums' && (k === 'voted' || k === 'classes')) nums(V.who.cls);
   else if (V.screen === 'roles' && (k === 'svoted' || k === 'staff')) roles();
   else if (V.screen === 'tallyPick' && (k === 'tallied' || k === 'classes' || k === 'groups')) tallyPick();

@@ -191,7 +191,7 @@
           }
         },
         "works": {
-          ".read": "auth != null",
+          ".read": "auth != null && (root.child('polls/' + $p + '/config/open').val() === true || root.child('polls/' + $p + '/config/preview').val() === true || (root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()))",
           ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
           "$w": {
             ".validate": "$w.matches(/^w[0-9a-z]{2,16}$/) && newData.hasChildren(['no', 'title'])",
@@ -415,7 +415,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261214d'",
+        ".read": "$v === 'r20261214e'",
         ".write": false
       }
     }
