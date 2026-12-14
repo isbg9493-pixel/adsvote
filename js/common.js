@@ -112,6 +112,7 @@ function cfgOf(c) {
     secret: c.secret === undefined ? type === 'elect' : !!c.secret,
     question: c.question || '',
     prize: c.prize === undefined ? (type === 'elect' ? '🎉 당선을 축하해요!' : '🍪 학급 전체에 간식을 드려요!') : String(c.prize),
+    stuPin: !!c.stuPin,                                            // 학생 PIN 투표(반·번호 대신 PIN 6자리, 규칙이 pins 와 비교)
     view: c.view === 'half' ? 'half' : 'card',                     // 후보 보기: card(사진 위·글 아래) | half(사진 왼쪽·글 오른쪽 반반)
     keyAt: c.keyAt || 0
   };

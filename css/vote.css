@@ -151,3 +151,13 @@
 .pl-t{font-size:1em;font-weight:900;margin:2px 0 10px;line-height:1.25}
 .pl-d{font-size:.68em;white-space:pre-line;color:var(--ink,#222)}
 @media (max-width:600px){.pl-half{grid-template-columns:1fr;grid-template-rows:45% 1fr;height:72vh}}
+
+/* ───────── 🔑 학생 PIN 넣기 ───────── */
+.pin-wrap{max-width:440px;margin:0 auto}
+.pin-box{display:flex;justify-content:center;gap:10px;margin:18px 0}
+.pin-box span{width:46px;height:58px;border-radius:12px;background:#fff;border:3px solid var(--line,#dde);display:flex;align-items:center;justify-content:center;font-size:22px;color:var(--navy)}
+.pin-box span.on{border-color:var(--main)}
+.pin-pad{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.pin-k{height:72px;font-size:30px;background:#fff;color:var(--navy);box-shadow:0 3px 10px rgba(31,42,90,.08)}
+.pin-k.del{background:var(--soft)}
+.pin-k.ok{background:var(--main);color:#fff;font-size:22px}

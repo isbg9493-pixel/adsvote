@@ -823,6 +823,7 @@ function tabSet() {
         '<label id="lQ" class="full">질문<input id="sQ" maxlength="120" value="' + esc(c.question) + '" placeholder="예: 쉬는 시간을 15분으로 늘리는 데 찬성하나요?"></label>' +
         '<label class="full">1위 안내 문구 <small class="muted">(결과 발표 때, 비워도 돼요)</small><input id="sPrize" maxlength="60" value="' + esc(c.prize) + '"></label></div>' +
       '<label class="ck"><input type="checkbox" id="sSecret"' + (c.secret ? ' checked' : '') + '> 🔒 비밀투표 — 관리자 화면에도 누가 무엇을 골랐는지 숨김</label>' +
+      '<label class="ck"><input type="checkbox" id="sStuPin"' + (c.stuPin ? ' checked' : '') + '> 🔑 학생 PIN 투표 — 반·번호를 고르는 대신 선생님이 나눠 준 PIN(숫자 6자리)을 넣으면 반·번호가 자동으로 정해져요. 다른 친구 번호로 투표할 수 없어요. <small class="muted">(개별 투표 반만 · PIN은 🔗 주소 탭에서 만들고 인쇄)</small></label>' +
       '<div class="lab">🖼️ 후보 보기 방식 <small class="muted">(투표 화면 카드와, 눌렀을 때 크게 보는 창)</small>' +
         '<div class="row" style="gap:16px;margin-top:6px">' +
         '<label class="ck" style="margin:0"><input type="radio" name="sView" value="card"' + (c.view !== 'half' ? ' checked' : '') + '> 기본 — 사진 위, 글 아래</label>' +
@@ -924,10 +925,12 @@ function saveConfig() {
     title: title, type: t, pick: pick, rankPts: t === 'rank' ? pts.slice(0, pick).join(',') : '',
     question: $('sQ').value.trim().slice(0, 120), prize: $('sPrize').value.trim().slice(0, 60),
     view: ((main().querySelector('[name=sView]:checked') || {}).value) === 'half' ? 'half' : 'card',
+    stuPin: $('sStuPin').checked,
     secret: $('sSecret').checked, self: $('sSelf').checked, useW: $('sUseW').checked, tol: tol, at: FB.now(),
     secs: secs.length ? secs.join(',') : null       // 부문 선거가 아니면 지움(규칙이 secs 가 있으면 부문을 확인함)
   };
   FB.update('config', up).then(function () {
+    if (up.stuPin) FB.get('pins').then(function (p) { if (!p || !Object.keys(p).length) toast('🔑 학생 PIN을 켰어요. 🔗 주소 탭에서 PIN을 만들어 나눠 주세요.\n(PIN이 없으면 학생이 투표할 수 없어요)', 6000); }, function () {});
     toast('저장했어요.' + (secs.length ? '\n🎬 후보 탭에서 후보마다 부문을 골라 주세요.' : n && n < pick ? '\n⚠️ 고를 개수(' + pick + ')보다 등록된 것이 적어요.' : ''), 4000); tabSet();
   }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 5000); });
 }
@@ -1051,7 +1054,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261214b';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261214c';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';
@@ -1089,6 +1092,95 @@ function wipe(all) {
   FB.update('', up).then(function () { toast(all ? '투표와 후보·작품을 모두 지웠어요.' : '모든 투표를 지웠어요.'); tabSet(); });
 }
 
+/* ───────── 🔑 학생 PIN ─────────
+   polls/{pid}/pins/{PIN 6자리} = '반/번호'(예 '6-1/07'). 관리자만 전체 읽기, 학생은 자기 PIN 하나만 읽기.
+   투표 기록 votes 에 k(PIN)가 함께 저장되고 규칙이 맞는지 확인. 실명 기록 지우기 때 k 도 같이 사라짐. */
+function pinTargets() {
+  // 이 투표에서 개별 투표(ind)인 반의 번호들 → ['6-1/01', …]
+  var out = [], cls = A.d.classes || {}, cm = A.d.cmode || {};
+  Object.keys(cls).sort(clsSort).forEach(function (c) {
+    if (cm[c] !== 'ind') return;
+    Object.keys(cls[c].nums || {}).sort().forEach(function (n) { out.push(c + '/' + n); });
+  });
+  return out;
+}
+function newPin(used) {
+  // 겹치지 않는 숫자 6자리(첫 자리 0 없음 — 엑셀·인쇄에서 0이 사라지는 것 막기)
+  var a = new Uint32Array(1);
+  for (var i = 0; i < 1000; i++) {
+    crypto.getRandomValues(a);
+    var p = String(100000 + (a[0] % 900000));
+    if (!used[p]) { used[p] = true; return p; }
+  }
+  throw new Error('PIN을 만들지 못했어요');
+}
+function pinCardInit() {
+  var pins = null;
+  function load() {
+    return FB.get('pins').then(function (p) {
+      pins = p || {};
+      if (!$('pinCnt')) return;
+      var t = pinTargets(), has = {}; Object.keys(pins).forEach(function (k) { has[pins[k]] = k; });
+      var miss = t.filter(function (x) { return !has[x]; }).length;
+      $('pinCnt').textContent = '(' + Object.keys(pins).length + '개' + (miss ? ' · 빠진 번호 ' + miss + '명' : '') + ')';
+      var cs = {}; Object.keys(pins).forEach(function (k) { cs[pins[k].split('/')[0]] = 1; });
+      $('pinCls').innerHTML = '<option value="">모든 반</option>' + Object.keys(cs).sort(clsSort).map(function (c) { return '<option value="' + c + '">' + esc(clsName(c)) + '</option>'; }).join('');
+    }, function (e) { toast('PIN을 읽지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 5000); });
+  }
+  load();
+  $('pinMake').onclick = function () {
+    if (!pins) return;
+    var t = pinTargets();
+    if (!t.length) return toast('개별 투표로 정한 반이 없어요. ⚙️ 설정의 투표 대상에서 반 방식을 확인해 주세요.', 4500);
+    var used = {}, has = {}, up = {};
+    Object.keys(pins).forEach(function (k) { used[k] = true; has[pins[k]] = true; });
+    t.forEach(function (x) { if (!has[x]) up[newPin(used)] = x; });
+    var n = Object.keys(up).length;
+    if (!n) return toast('모든 번호에 PIN이 있어요.');
+    FB.update('pins', up).then(function () { toast('PIN ' + n + '개를 만들었어요.'); load(); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 5000); });
+  };
+  $('pinRenew').onclick = function () {
+    if (!pins) return;
+    if (anyVotes()) return toast('이미 표가 있어서 모두 새로 만들 수 없어요. (빠진 번호만 만들 수 있어요)', 4500);
+    if (!confirm('PIN을 모두 새로 만들까요?\n이미 나눠 준 PIN 카드는 쓸 수 없게 돼요.')) return;
+    var used = {}, all = {};
+    pinTargets().forEach(function (x) { all[newPin(used)] = x; });
+    if (!Object.keys(all).length) return toast('개별 투표로 정한 반이 없어요.');
+    FB.set('pins', all).then(function () { toast('PIN을 모두 새로 만들었어요. 카드를 다시 인쇄해 주세요.', 4000); load(); }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message)); });
+  };
+  $('pinPrint').onclick = function () {
+    if (!pins || !Object.keys(pins).length) return toast('먼저 PIN을 만들어 주세요.');
+    var only = $('pinCls').value;
+    // 창은 클릭하자마자 열어야 아이패드 사파리가 막지 않음
+    var w = window.open('', '_blank');
+    if (!w) return toast('새 창이 막혔어요. 팝업 차단을 꺼 주세요.');
+    w.document.write(pinPrintHTML(pins, only));
+    w.document.close();
+  };
+}
+/** 인쇄용 카드: 반마다 새 쪽, 한 쪽에 3×6 카드, 점선 따라 자르기 */
+function pinPrintHTML(pins, only) {
+  var rows = Object.keys(pins).map(function (k) { var a = pins[k].split('/'); return { pin: k, c: a[0], n: a[1] }; })
+    .filter(function (r) { return !only || r.c === only; })
+    .sort(function (a, b) { return clsSort(a.c, b.c) || (a.n < b.n ? -1 : 1); });
+  var by = {}; rows.forEach(function (r) { (by[r.c] = by[r.c] || []).push(r); });
+  var title = esc(C().title), url = esc(pageURL('index.html', { p: A.pid }));
+  var body = Object.keys(by).sort(clsSort).map(function (c) {
+    return '<section><h2>' + esc(clsName(c)) + ' · ' + title + ' <small>(' + by[c].length + '명)</small></h2><div class="g">' + by[c].map(function (r) {
+      return '<div class="k"><div class="t">' + title + '</div><div class="w">' + esc(clsName(c)) + ' <b>' + Number(r.n) + '번</b></div>' +
+        '<div class="p">' + r.pin.slice(0, 3) + ' ' + r.pin.slice(3) + '</div><div class="s">🔑 투표 화면에서 이 숫자를 넣어요 · 친구에게 보여 주지 마세요</div></div>';
+    }).join('') + '</div></section>';
+  }).join('');
+  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>학생 PIN 카드 - ' + title + '</title><style>' +
+    '@page{size:A4;margin:10mm}body{font-family:-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;margin:0;color:#111}' +
+    '.bar{padding:12px;background:#eef;display:flex;gap:10px;align-items:center}.bar button{font-size:16px;padding:8px 16px}' +
+    'section{page-break-after:always;padding:6px}section:last-child{page-break-after:auto}h2{font-size:15px;margin:4px 0 8px}h2 small{color:#666;font-weight:400}' +
+    '.g{display:grid;grid-template-columns:repeat(3,1fr)}.k{border:1px dashed #999;padding:9px 10px;height:40mm;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-between;break-inside:avoid}' +
+    '.t{font-size:11px;color:#555}.w{font-size:16px}.p{font-size:30px;font-weight:800;letter-spacing:4px;font-family:Menlo,Consolas,monospace;text-align:center}.s{font-size:9.5px;color:#666}' +
+    '@media print{.bar{display:none}}</style></head><body>' +
+    '<div class="bar"><button onclick="print()">🖨️ 인쇄하기</button><span>점선을 따라 잘라서 나눠 주세요. 투표 주소: ' + url + '</span></div>' + body + '</body></html>';
+}
+
 /* ───────── 🔗 주소 ───────── */
 function tabAddr() {
   var all = pageURL('index.html'), vote = pageURL('index.html', { p: A.pid }), res = pageURL('result.html', { p: A.pid }), setup = pageURL('setup.html');
@@ -1100,8 +1192,14 @@ function tabAddr() {
       '<p class="hint">지금 <b>열린 투표</b>가 카드로 나와서 골라 들어가요(열린 투표가 하나면 바로 들어가요). 반 아이패드에서 이 주소를 <b>홈 화면에 추가</b>해 두면 투표가 바뀌어도 계속 쓸 수 있어요.</p></div>' +
     '<div class="card"><h2>이 투표 결과 페이지 (개표방송)</h2><code id="uRes">' + esc(res) + '</code><div class="row"><button class="btn ghost" data-cp="uRes">주소 복사</button><a class="btn ghost" target="_blank" href="' + esc(res) + '">열기 ↗</a></div>' +
       '<p class="hint">📊 결과 탭에서 [결과 공개하기]를 눌러야 보여요. 교실 TV로 함께 보기 좋아요.</p></div>' +
+    '<div class="card" id="pinCard"><h2>🔑 학생 PIN <small class="muted" id="pinCnt"></small></h2>' +
+      '<p class="hint">' + (C().stuPin ? '✅ 이 투표는 <b>학생 PIN 투표</b>가 켜져 있어요.' : '⚠️ 지금은 꺼져 있어요(⚙️ 설정 → 🔑 학생 PIN 투표). PIN을 미리 만들어 둘 수는 있어요.') +
+      ' <b>개별 투표</b>로 정한 반의 번호마다 숫자 6자리 PIN을 만들어요. 학생은 PIN만 넣으면 반·번호가 정해져서 바로 투표해요. PIN은 이 투표에서만 쓰여요.</p>' +
+      '<div class="row"><button class="btn main" id="pinMake">＋ 빠진 번호 PIN 만들기</button><button class="btn navy" id="pinPrint">🖨️ 나눠 줄 PIN 카드 인쇄</button>' +
+      '<select id="pinCls"><option value="">모든 반</option></select><button class="btn ghost" id="pinRenew">♻️ 모두 새로 만들기</button></div></div>' +
     '<div class="card"><h2>다른 선생님·다른 학교</h2><code id="uSet">' + esc(setup) + '</code><div class="row"><button class="btn ghost" data-cp="uSet">주소 복사</button></div>' +
       '<p class="hint">앱 소개와 Firebase 연결 방법이 있어요.</p></div>';
+  pinCardInit();
   try { new QRCode($('qr'), { text: vote, width: 180, height: 180, correctLevel: QRCode.CorrectLevel.M }); } catch (e) { $('qr').textContent = 'QR을 만들지 못했어요'; }
   $('tab').querySelectorAll('[data-cp]').forEach(function (b) {
     b.onclick = function () { var t = $(b.dataset.cp).textContent; navigator.clipboard.writeText(t).then(function () { toast('복사했어요!'); }, function () { prompt('복사해 주세요', t); }); };

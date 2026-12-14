@@ -154,7 +154,7 @@ function home() {
       : '<div class="state open">🟢 투표 중 · ' + c.T.opt + ' ' + n + '개</div>';
   var dis = (!c.open || n < Math.max(2, minN)) ? ' disabled' : '';
   var last = store('av_last');   // 반 아이패드: 마지막으로 고른 반으로 바로 가기
-  var lastOk = last && V.classes[last] && V.classes[last].mode === 'ind' && !dis;
+  var lastOk = !c.stuPin && last && V.classes[last] && V.classes[last].mode === 'ind' && !dis;
   main().innerHTML =
     '<section class="hero fadein"><div class="hero-ico">' + c.T.ico + '</div>' +
     '<h1>' + esc(c.title) + '</h1>' +
@@ -172,12 +172,66 @@ function home() {
   main().querySelectorAll('.path').forEach(function (b) {
     b.onclick = function () {
       var g = V.groups[b.dataset.g]; V.gid = b.dataset.g;
-      if (g.how === 'ind') pickClass();
+      if (g.how === 'ind') { if (C().stuPin) pinScreen(); else pickClass(); }
       else if (g.how === 'tally') needKey(tallyPick);
       else needKey(roles);
     };
   });
   $('allV').onclick = function () { openPlayer(workIds(), 0, null); };
+}
+
+/* ───────── 🔑 학생: PIN 넣기 (config.stuPin) ─────────
+   선생님이 나눠 준 숫자 6자리 → pins/{PIN} 하나만 읽어 반·번호를 알아냄.
+   (pins 전체 목록은 학생이 못 읽음. 저장할 때 규칙이 PIN과 반·번호를 한 번 더 확인) */
+var PIN_LEN = 6;
+function pinScreen() {
+  V.screen = 'pin'; V.who = null; V.picks = []; setWho((V.groups[V.gid] || {}).name || '학생 투표'); hideBar();
+  var v = '', busy = false;
+  main().innerHTML = '<section class="fadein pin-wrap"><h2 class="h2">🔑 내 PIN을 넣어 주세요</h2>' +
+    '<p class="muted center">선생님께 받은 <b>숫자 ' + PIN_LEN + '자리</b>예요. 친구에게 보여 주지 마세요.</p>' +
+    '<div class="pin-box" id="pinBox"></div>' +
+    '<div class="pin-pad">' + ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map(function (k) {
+      return '<button class="pin-k' + (k === 'ok' ? ' ok' : k === 'del' ? ' del' : '') + '" data-k="' + k + '">' + (k === 'del' ? '⌫' : k === 'ok' ? '확인' : k) + '</button>';
+    }).join('') + '</div><div class="center"><button class="btn ghost sm" id="pinHome">처음으로</button></div></section>';
+  $('pinHome').onclick = home;
+  function draw() {
+    var h = ''; for (var i = 0; i < PIN_LEN; i++) h += '<span class="' + (i < v.length ? 'on' : '') + '">' + (i < v.length ? '●' : '') + '</span>';
+    $('pinBox').innerHTML = h;
+    main().querySelector('.pin-k.ok').disabled = v.length !== PIN_LEN || busy;
+  }
+  function press(k) {
+    if (busy || V.screen !== 'pin') return;
+    if (k === 'del') v = v.slice(0, -1);
+    else if (k === 'ok') return check();
+    else if (/^[0-9]$/.test(k) && v.length < PIN_LEN) v += k;
+    draw();
+    if (v.length === PIN_LEN) check();
+  }
+  function check() {
+    if (v.length !== PIN_LEN || busy) return;
+    busy = true; draw();
+    FB.get('pins/' + v).then(function (who) {
+      busy = false;
+      var m = String(who || '').match(/^([1-6]-[0-9]{1,2})\/([0-9]{2})$/);
+      if (!m) { toast('PIN이 맞지 않아요. 다시 넣어 주세요.'); v = ''; return draw(); }
+      var cls = m[1], num = m[2], cl = V.classes[cls];
+      if (!cl || cl.mode !== 'ind') { toast('이 PIN의 반은 이 투표에서 개별 투표가 아니에요. 선생님께 알려 주세요.', 4500); v = ''; return draw(); }
+      if (V.voted[cls] && V.voted[cls][num]) { toast('이미 투표한 PIN이에요. 한 번만 할 수 있어요.', 4000); v = ''; return draw(); }
+      var pin = v; v = ''; draw();
+      var md = openModal('<div class="center"><div class="big-num">' + Number(num) + '번</div><p><b>' + esc(clsName(cls)) + ' ' + Number(num) + '번</b>이 맞나요?</p>' +
+        '<p class="hint">내가 아니면 [아니요]를 누르고 선생님께 알려 주세요.</p>' +
+        '<div class="row center-row"><button class="btn ghost" id="mNo">아니요</button><button class="btn main" id="mYes">네, 맞아요</button></div></div>');
+      $('mNo').onclick = md.close;
+      $('mYes').onclick = function () { md.close(); V.who = { type: 'stu', cls: cls, num: num, pin: pin }; setWho(clsName(cls)); voteScreen(); };
+    }, function (e) { busy = false; console.warn(e); toast('확인하지 못했어요. 인터넷을 확인하고 다시 해 주세요.'); draw(); });
+  }
+  main().querySelectorAll('.pin-k').forEach(function (b) { b.onclick = function () { press(b.dataset.k); }; });
+  // 키보드(블루투스 키보드·맥)로도 입력
+  document.onkeydown = function (e) {
+    if (V.screen !== 'pin' || document.querySelector('.modal')) return;
+    if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); else if (e.key === 'Enter') press('ok');
+  };
+  draw();
 }
 
 /* ───────── 학생: 반 고르기 ───────── */
@@ -390,6 +444,7 @@ function sendVote() {
   var w = V.who, rec = { at: FB.now() };
   V.picks.forEach(function (id, i) { rec['p' + (i + 1)] = id; });
   var path, flag, flagWho;
+  if (w.type === 'stu' && w.pin) rec.k = w.pin;   // PIN 투표: 규칙이 pins/{k} = '반/번호' 인지 확인
   if (w.type === 'stu') { path = 'votes/' + w.cls + '/' + w.num; flag = 'voted/' + w.cls + '/' + w.num; flagWho = function () { return V.voted[w.cls] && V.voted[w.cls][w.num]; }; }
   else { rec.k = V.key; path = 'svotes/' + w.sid; flag = 'svoted/' + w.sid; flagWho = function () { return V.svoted[w.sid]; }; }
   $('submit').disabled = true; $('submit').textContent = '보내는 중…';
@@ -400,6 +455,7 @@ function sendVote() {
       var msg = !isOpen() ? '투표가 닫혔어요.'
         : flagWho() ? '이미 투표했어요. 한 번만 할 수 있어요.'
           : w.type === 'staff' ? '저장하지 못했어요. 교직원 코드가 맞는지 확인해 주세요.\n(이미 투표한 직책일 수도 있어요)'
+            : w.pin ? '저장하지 못했어요. PIN이 바뀌었거나 연결이 불안해요. 선생님께 알려 주세요.'
             : '저장하지 못했어요. 이미 투표한 번호이거나 연결이 불안해요. 다시 해 주세요.';
       toast(msg, 4500);
       if (w.type === 'staff' && isOpen() && !flagWho()) { V.key = ''; store('av_sk', null); }
@@ -413,7 +469,7 @@ function doneScreen() {
       ? '<button class="btn yellow big" id="next">👉 다음 친구 투표하기 <span id="cd"></span></button>'
       : '<button class="btn main big" id="next">처음으로</button>') + '</section>';
   var t = 8, timer;
-  function go() { clearInterval(timer); if (w.type === 'stu') nums(w.cls); else home(); }
+  function go() { clearInterval(timer); if (w.type === 'stu') { if (w.pin) pinScreen(); else nums(w.cls); } else home(); }
   $('next').onclick = go;
   if (w.type === 'stu') { $('cd').textContent = '(' + t + ')'; timer = setInterval(function () { t--; if (V.screen !== 'done') return clearInterval(timer); if (t <= 0) go(); else $('cd').textContent = '(' + t + ')'; }, 1000); }
 }
