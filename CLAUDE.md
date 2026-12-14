@@ -61,7 +61,7 @@ config                     {title, open, type:pick|elect|rank|survey, pick:1~5(�
 groups/{gID}               {name, sub, ico, how:ind|tally|staff, w(0~10), o(순서), cls:{'5-1':true}}  = 첫 화면 버튼. 반은 한 그룹에만, staff 그룹은 하나만
 classes/{g-c}              {n, nums:{01:true…}}  학교 공통. (mode 는 이제 polls/{pid}/cmode)
 staff/{sNN}                {r:직책, o, cls?}
-works/{wID}                {no, title, sec?(부문 번호), cls?, team?, desc?, yt? | img?(https), at}  누구나 읽기(화면엔 번호·제목·설명만)
+works/{wID}                {no, title, sec?(부문 번호), cls?, team?, desc?, yt? | img?(https 주소 또는 📷 첨부 사진 data:image/jpeg;base64 ≤200000자 — common.js shrinkPhoto 가 긴 변 480px로 줄임, 공개 저장소에 안 올림), at}  누구나 읽기(화면엔 번호·제목·설명만)
 votes/{g-c}/{번호2자리}     {p1…pK, at}  관리자만 읽기. 열림·처음·ind 반·nums 번호일 때 한 번. K = config/pick, 서로 다름, 실제 작품
 voted/{g-c}/{번호}          시각 — ✓ 표시(누구나 읽기). votes가 있을 때만 쓰기
 svotes/{sNN} · svoted      {p1…pK, at, k} / 시각
