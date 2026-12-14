@@ -120,3 +120,8 @@ details.card.one summary{cursor:pointer;color:var(--main)}
 .card.secret{border:2px solid var(--main)}
 /* 부문 선거: 순위표 안 부문 이름 줄 */
 .tb tr.sec-row td{background:var(--navy);color:#fff;font-weight:800;padding:8px 12px}
+/* 📷 사진 첨부 줄: 버튼(label 안 숨은 file input) + 빼기 + 크기 표시 */
+.wform .photo-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wform .photo-row .plabel{font-weight:700;font-size:14px}
+.wform label.pbtn{display:inline-flex;flex-direction:row;cursor:pointer;font-size:15px}
+#ePrev img{max-height:120px;border-radius:8px}

@@ -202,7 +202,7 @@
               ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{11}$/)"
             },
             "img": {
-              ".validate": "newData.isString() && newData.val().matches(/^https:\\/\\//) && newData.val().length <= 500"
+              ".validate": "newData.isString() && ((newData.val().matches(/^https:\\/\\//) && newData.val().length <= 500) || (newData.val().beginsWith('data:image/jpeg;base64,') && newData.val().length <= 200000))"
             },
             "at": {
               ".validate": "newData.isNumber()"
@@ -392,7 +392,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261213s'",
+        ".read": "$v === 'r20261214a'",
         ".write": false
       }
     }

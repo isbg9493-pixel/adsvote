@@ -291,7 +291,7 @@ function hasCls() { return workIds().some(function (id) { return V.works[id].cls
 /** 카드 윗부분: 유튜브 썸네일(▶) / 그림 / 둘 다 없으면 큰 번호 */
 function mediaHTML(wk, id, badge) {
   if (wk.yt) return '<button class="wk-thumb" data-play="' + id + '" aria-label="' + esc(lbl(wk.no)) + ' 보기"><img src="' + ytThumb(wk.yt) + '" alt="" loading="lazy"><span class="play">▶</span>' + badge + '</button>';
-  if (wk.img) return '<div class="wk-thumb img"><img src="' + esc(wk.img) + '" alt="" loading="lazy">' + badge + '</div>';
+  if (wk.img) return '<div class="wk-thumb img">' + imgTag(wk.img, ' loading="lazy"') + badge + '</div>';
   return '<div class="wk-thumb num"><span class="bignum">' + wk.no + '</span>' + badge + '</div>';
 }
 function drawWorks() {
@@ -366,7 +366,7 @@ function confirmVote() {
   var m = openModal('<h3>이렇게 투표할까요?</h3>' +
     '<div class="cf' + (c.pick === 1 ? ' one' : '') + '">' + V.picks.map(function (id, i) {
       var w = V.works[id];
-      var pic = w.yt ? '<img src="' + ytThumb(w.yt) + '" alt="">' : w.img ? '<img src="' + esc(w.img) + '" alt="">' : '<div class="cf-num">' + w.no + '</div>';
+      var pic = w.yt ? '<img src="' + ytThumb(w.yt) + '" alt="">' : w.img ? imgTag(w.img) : '<div class="cf-num">' + w.no + '</div>';
       return '<div class="cf-w">' + pic + '<b>' + (c.type === 'rank' ? (i + 1) + '위 · ' : '') + (c.secs.length ? esc(secName(id)) + ' · ' : '') + esc(lbl(w.no)) + '</b><span>' + esc(w.title) + '</span></div>';
     }).join('') + '</div>' +
     '<p class="hint center">한 번 투표하면 바꿀 수 없어요.</p>' +
@@ -525,7 +525,7 @@ function openPlayer(list, idx, opt) {
     var id = list[idx], w = V.works[id]; if (!w) return m.close();
     var picked = opt && !cn && opt.isPicked(id);
     var body = w.yt ? '<div class="vbox"><iframe src="' + ytEmbed(w.yt, true) + '" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="' + esc(lbl(w.no)) + '"></iframe></div>'
-      : w.img ? '<div class="pl-img"><img src="' + esc(w.img) + '" alt=""></div>'
+      : w.img ? '<div class="pl-img">' + imgTag(w.img) + '</div>'
         : '<div class="pl-txt"><div class="bignum">' + w.no + '</div></div>';
     $('pl').innerHTML = '<h3>' + esc(lbl(w.no)) + ' · ' + esc(w.title) + ' <small class="muted">(' + (idx + 1) + '/' + list.length + ')</small></h3>' + body +
       (w.desc ? '<p class="pl-desc">' + esc(w.desc) + '</p>' : '') +

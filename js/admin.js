@@ -504,25 +504,38 @@ function tabWorks() {
       '<label>모둠 <small class="muted">(관리자만)</small><input id="fTeam" maxlength="20"></label>' +
       '<label class="full">설명 <small class="muted">(선택 · ' + (c.type === 'elect' ? '공약 등' : '한두 줄') + ', 200자)</small><textarea id="fDesc" rows="2" maxlength="200"></textarea></label>' +
       '<label class="full">유튜브 링크 <small class="muted">(선택)</small><input id="fYt" placeholder="https://youtu.be/…"></label>' +
-      '<label class="full">그림 주소 <small class="muted">(선택 · https://로 시작하는 이미지 주소)</small><input id="fImg" placeholder="https://…/poster.png"></label></div>' +
+      '<div class="full photo-row"><span class="plabel">사진 <small class="muted">(선택)</small></span>' +
+        '<label class="btn navy pbtn">📷 사진 첨부<input id="fFile" type="file" accept="image/*" hidden></label>' +
+        '<button type="button" class="btn ghost" id="fPicDel" hidden>사진 빼기</button>' +
+        '<span class="muted" id="fPicInfo"></span></div>' +
+      '<label class="full">또는 그림 주소 <small class="muted">(선택 · https://로 시작)</small><input id="fImg" placeholder="https://…/poster.png"></label></div>' +
       '<div class="row"><div id="fPrev" class="fprev"></div><button class="btn main" id="fAdd">＋ 추가</button></div></details>' +
     '<div class="card"><h2>' + esc(opt) + ' 목록 <small class="muted" id="wCount"></small></h2><div id="wList"></div></div>';
   var fSec = function () { return $('fSec') ? Number($('fSec').value) : 0; };
   $('fNo').value = nextNo(fSec());
   if ($('fSec')) $('fSec').onchange = function () { $('fNo').value = nextNo(fSec()); };
+  var fPic = '';   // 첨부한 사진(data URL) — 주소보다 먼저 씀
   function prev() {
-    var id = parseYT($('fYt').value), img = $('fImg').value.trim();
-    $('fPrev').innerHTML = id ? '<img src="' + ytThumb(id) + '" alt="">' : /^https:\/\//.test(img) ? '<img src="' + esc(img) + '" alt="">' : ($('fYt').value.trim() ? '<span class="err">링크를 알아볼 수 없어요</span>' : '');
+    var id = parseYT($('fYt').value), img = fPic || $('fImg').value.trim();
+    $('fPrev').innerHTML = id ? '<img src="' + ytThumb(id) + '" alt="">' : isImgVal(img) ? imgTag(img) : ($('fYt').value.trim() ? '<span class="err">링크를 알아볼 수 없어요</span>' : '');
+  }
+  function setPic(v) {
+    fPic = v; $('fPicDel').hidden = !v;
+    $('fPicInfo').textContent = v ? '첨부됨 (' + Math.round(v.length * 0.75 / 1024) + 'KB)' : '';
+    prev();
   }
   $('fYt').oninput = prev; $('fImg').oninput = prev;
+  bindPhoto($('fFile'), $('fPicInfo'), setPic);
+  $('fPicDel').onclick = function () { setPic(''); };
   $('fAdd').onclick = function () {
     var no = Math.floor(Number($('fNo').value)), title = $('fTitle').value.trim(), cls = $('fCls').value, team = $('fTeam').value.trim(),
-      desc = $('fDesc').value.trim(), ytRaw = $('fYt').value.trim(), yt = parseYT(ytRaw), img = $('fImg').value.trim();
+      desc = $('fDesc').value.trim(), ytRaw = $('fYt').value.trim(), yt = parseYT(ytRaw), img = fPic || $('fImg').value.trim();
     if (!(no >= 1 && no <= 999)) return toast('번호를 1~999로 넣어 주세요.');
     if (!title) return toast('제목(이름)을 넣어 주세요.');
     if (needCls() && !cls) return toast('몰표 보정을 쓰고 있어서 반을 꼭 골라야 해요.');
     if (ytRaw && !yt) return toast('유튜브 링크를 확인해 주세요.');
-    if (img && !/^https:\/\//.test(img)) return toast('그림 주소는 https://로 시작해야 해요.');
+    if (img && !isImgVal(img)) return toast('그림 주소는 https://로 시작해야 해요.');
+    if (yt && fPic) return toast('영상과 사진 중 하나만 넣어 주세요. (사진 빼기 또는 링크 지우기)');
     if (noTaken(no, '', fSec())) return toast(no + '번은 이미 있어요.');
     if (ytTaken(yt)) return toast('이미 등록된 영상이에요.');
     if (!lateWarn()) return;
@@ -533,6 +546,7 @@ function tabWorks() {
     FB.set('works/' + newId(), rec).then(function () {
       toast('추가했어요!');
       ['fTitle', 'fTeam', 'fYt', 'fImg', 'fDesc'].forEach(function (k) { $(k).value = ''; });
+      setPic(''); $('fFile').value = '';
       $('fPrev').innerHTML = ''; $('fNo').value = nextNo(fSec()); $('fTitle').focus();
     }, function (e) { toast('저장하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)'); });
   };
@@ -633,7 +647,7 @@ function saveAllDrafts() {
     A.drafts = []; saveDrafts(); drawDrafts(); toast(n + '편을 저장했어요!');
   }, function (e) { $('saveDrafts').disabled = false; toast('저장하지 못했어요: ' + (e.code || e.message)); });
 }
-function thumbOf(x) { return x.yt ? '<img src="' + ytThumb(x.yt) + '" alt="">' : x.img ? '<img src="' + esc(x.img) + '" alt="">' : '<div class="wl-num">' + x.no + '</div>'; }
+function thumbOf(x) { return x.yt ? '<img src="' + ytThumb(x.yt) + '" alt="">' : x.img ? imgTag(x.img) : '<div class="wl-num">' + x.no + '</div>'; }
 function drawWorkList() {
   if (!$('wList')) return;
   var c = C(), w = A.d.works || {}, ids = Object.keys(w).sort(function (a, b) { return secOf(w[a]) - secOf(w[b]) || w[a].no - w[b].no; });
@@ -648,7 +662,7 @@ function drawWorkList() {
   $('wList').querySelectorAll('[data-v]').forEach(function (b) {
     b.onclick = function () {
       var x = w[b.dataset.v];
-      var body = x.yt ? '<div class="vbox"><iframe src="' + ytEmbed(x.yt, true) + '" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>' : x.img ? '<img src="' + esc(x.img) + '" alt="" style="max-width:100%">' : '';
+      var body = x.yt ? '<div class="vbox"><iframe src="' + ytEmbed(x.yt, true) + '" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>' : x.img ? imgTag(x.img, ' style="max-width:100%"') : '';
       openModal('<h3>' + esc(optLabel(c.type, x.no)) + ' · ' + esc(x.title) + '</h3>' + body + (x.desc ? '<p style="white-space:pre-line">' + esc(x.desc) + '</p>' : ''), { wide: true });
     };
   });
@@ -669,6 +683,14 @@ function usedWork(id) {
   var t = A.d.tallies || {}; Object.keys(t).forEach(function (c) { n += Number(((t[c] || {}).counts || {})[id]) || 0; });
   return n;
 }
+/** 📷 파일 고르기 → 줄이기 → done(data URL). 줄이는 동안 '줄이는 중…' 표시 */
+function bindPhoto(input, info, done) {
+  input.onchange = function () {
+    var f = input.files && input.files[0]; if (!f) return;
+    info.textContent = '사진 줄이는 중…';
+    shrinkPhoto(f).then(done, function (e) { info.textContent = ''; toast(e.message); input.value = ''; });
+  };
+}
 function editWork(id) {
   var x = A.d.works[id];
   var secs = C().secs;
@@ -680,12 +702,23 @@ function editWork(id) {
     '<label>모둠<input id="eTeam" maxlength="20" value="' + esc(x.team || '') + '"></label>' +
     '<label class="full">설명<textarea id="eDesc" rows="2" maxlength="200">' + esc(x.desc || '') + '</textarea></label>' +
     '<label class="full">유튜브 링크<input id="eYt" value="' + (x.yt ? 'https://youtu.be/' + esc(x.yt) : '') + '"></label>' +
-    '<label class="full">그림 주소<input id="eImg" value="' + esc(x.img || '') + '"></label></div>' +
+    '<div class="full photo-row"><span class="plabel">사진</span>' +
+      '<label class="btn navy pbtn">📷 ' + (x.img ? '사진 바꾸기' : '사진 첨부') + '<input id="eFile" type="file" accept="image/*" hidden></label>' +
+      '<button type="button" class="btn ghost" id="ePicDel"' + (x.img ? '' : ' hidden') + '>사진 빼기</button>' +
+      '<span class="muted" id="ePicInfo"></span></div>' +
+    '<div class="fprev" id="ePrev">' + (x.img ? imgTag(x.img) : '') + '</div>' +
+    '<label class="full">또는 그림 주소<input id="eImg" value="' + esc(x.img && !/^data:/.test(x.img) ? x.img : '') + '"></label></div>' +
     (usedWork(id) ? '<p class="hint">⚠️ 이미 표가 있어요. 반을 바꾸면 보정 점수가 바뀌어요.</p>' : '') +
     '<div class="row" style="justify-content:flex-end"><button class="btn main" id="eSave">저장</button></div>');
+  // 지금 사진: 첨부 사진이면 그대로 들고 있다가, 새 사진을 고르거나 빼면 바뀜
+  var ePic = x.img && /^data:/.test(x.img) ? x.img : '';
+  function ePrev() { var v = ePic || $('eImg').value.trim(); $('ePrev').innerHTML = isImgVal(v) ? imgTag(v) : ''; $('ePicDel').hidden = !(ePic || $('eImg').value.trim()); }
+  bindPhoto($('eFile'), $('ePicInfo'), function (v) { ePic = v; $('ePicInfo').textContent = v ? '새 사진 (' + Math.round(v.length * 0.75 / 1024) + 'KB)' : ''; ePrev(); });
+  $('ePicDel').onclick = function () { ePic = ''; $('eImg').value = ''; $('ePicInfo').textContent = ''; $('eFile').value = ''; ePrev(); };
+  $('eImg').oninput = function () { if ($('eImg').value.trim()) ePic = ''; ePrev(); };
   $('eSave').onclick = function () {
     var no = Math.floor(Number($('eNo').value)), title = $('eTitle').value.trim(), ytRaw = $('eYt').value.trim(), yt = parseYT(ytRaw),
-      img = $('eImg').value.trim(), team = $('eTeam').value.trim(), desc = $('eDesc').value.trim(), cls = $('eCls').value;
+      img = ePic || $('eImg').value.trim(), team = $('eTeam').value.trim(), desc = $('eDesc').value.trim(), cls = $('eCls').value;
     if (!(no >= 1 && no <= 999)) return toast('번호를 1~999로 넣어 주세요.');
     var sec = $('eSec') ? Number($('eSec').value) || 0 : 0;
     if (secs.length && !sec) return toast('부문을 골라 주세요.');
@@ -693,7 +726,8 @@ function editWork(id) {
     if (noTaken(no, id, sec)) return toast(no + '번은 이미 있어요.');
     if (!title) return toast('제목을 넣어 주세요.');
     if (ytRaw && !yt) return toast('유튜브 링크를 확인해 주세요.');
-    if (img && !/^https:\/\//.test(img)) return toast('그림 주소는 https://로 시작해야 해요.');
+    if (img && !isImgVal(img)) return toast('그림 주소는 https://로 시작해야 해요.');
+    if (yt && ePic) return toast('영상과 사진 중 하나만 넣어 주세요. (사진 빼기 또는 링크 지우기)');
     if (ytTaken(yt, id)) return toast('이미 등록된 영상이에요.');
     if (needCls() && !cls) return toast('반을 골라 주세요.');
     var rec = { no: no, title: title, at: x.at || FB.now() };
@@ -1012,7 +1046,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261213s';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261214a';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';

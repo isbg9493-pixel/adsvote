@@ -186,6 +186,45 @@ function ytEmbed(id, autoplay) {
 }
 
 /* ────────────────────────────────────────────────────────────
+   📷 사진 첨부
+   GitHub(공개 저장소)에 올리지 않고, 작게 줄인 JPEG 글자(data:image/jpeg;base64,…)로
+   works/{id}/img 에 바로 저장한다. 모든 아이패드가 works 를 읽으므로 크기를 꼭 줄인다.
+   ──────────────────────────────────────────────────────────── */
+var PHOTO_MAX = 480;        // 긴 변 최대 px — 카드·개표방송에 충분
+var PHOTO_LIMIT = 190000;   // 글자 수 상한 (규칙은 200000)
+/** 파일 → Promise<data URL>. 가로세로 비율 유지, 너무 크면 화질을 낮춰 다시 줄임 */
+function shrinkPhoto(file) {
+  return new Promise(function (ok, no) {
+    if (!file || !/^image\//.test(file.type || 'image/')) return no(new Error('사진 파일이 아니에요.'));
+    var url = URL.createObjectURL(file), im = new Image();
+    im.onload = function () {
+      URL.revokeObjectURL(url);
+      var w = im.naturalWidth, h = im.naturalHeight;
+      if (!w || !h) return no(new Error('사진을 읽지 못했어요.'));
+      var side = PHOTO_MAX, q = 0.82, out = '';
+      // 큰 사진·복잡한 사진은 화질 → 크기 순으로 낮춰 상한 안에 들게 함
+      for (var tries = 0; tries < 6; tries++) {
+        var s = Math.min(1, side / Math.max(w, h)), cw = Math.round(w * s), ch = Math.round(h * s);
+        var cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
+        var g = cv.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cw, ch);   // 투명 PNG 배경이 검게 되지 않게
+        g.drawImage(im, 0, 0, cw, ch);
+        out = cv.toDataURL('image/jpeg', q);
+        if (out.length <= PHOTO_LIMIT) return ok(out);
+        if (q > 0.6) q -= 0.12; else side = Math.round(side * 0.8);
+      }
+      no(new Error('사진이 너무 커요. 다른 사진을 골라 주세요.'));
+    };
+    im.onerror = function () { URL.revokeObjectURL(url); no(new Error('이 사진 형식은 열 수 없어요. JPG·PNG로 골라 주세요.')); };
+    im.src = url;
+  });
+}
+/** 그림 값이 저장 가능한지: 첨부 사진(data:) 또는 https 주소 */
+function isImgVal(s) { return /^data:image\/jpeg;base64,/.test(s) ? s.length <= PHOTO_LIMIT : /^https:\/\//.test(s) && s.length <= 500; }
+/** <img> 태그 — 외부 주소는 출처(Referer)를 안 보내야 네이버 블로그 등 사진이 안 깨짐 */
+function imgTag(src, extra) { return '<img src="' + esc(src) + '" alt="" referrerpolicy="no-referrer"' + (extra || '') + '>'; }
+
+/* ────────────────────────────────────────────────────────────
    ⭐ 점수 계산
    ────────────────────────────────────────────────────────────
    입력
