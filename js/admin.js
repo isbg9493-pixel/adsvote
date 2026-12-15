@@ -74,14 +74,29 @@ function start() {
     return createPoll('우리 학교 투표', null).then(function (pid) { A.plist[pid] = { t: '우리 학교 투표', o: 0 }; });
   }).then(function () {
     SHARED.forEach(function (k) { FB.on(k, function (v) { if (k === 'classes') { A.cls0 = v || {}; mergeMode(); } else A.d[k] = v || {}; onData(k); }); });
-    FB.on('plist', function (v) { A.plist = v || {}; drawPollBar(); if (A.pid && !A.plist[A.pid]) selectPoll(firstPid()); });
+    FB.on('plist', function (v) { A.plist = v || {}; drawPollBar(); drawHead(); if (A.pid && !A.plist[A.pid]) selectPoll(firstPid()); });
     var q = new URLSearchParams(location.search).get('p'), saved = store('av_pid');
     shell();
     selectPoll(A.plist[q] ? q : A.plist[saved] ? saved : firstPid());
   }).catch(function (e) { console.error(e); toast('시작하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 6000); });
 }
 function pidsSorted() { return Object.keys(A.plist).sort(function (a, b) { return (A.plist[a].o || 0) - (A.plist[b].o || 0) || (a < b ? -1 : 1); }); }
-function firstPid() { return pidsSorted()[0] || ''; }
+function firstPid() { var l = pidsSorted(); return l.filter(function (k) { return !A.plist[k].ar; })[0] || l[0] || ''; }   // 보관 안 한 것부터
+function isArch(pid) { return !!((A.plist || {})[pid || A.pid] || {}).ar; }
+/** 📦 보관하기 / 보관 풀기 (2026-12-15): 끝난 투표를 고르기 목록 아래 '보관함'으로 옮긴다. 데이터는 그대로 —
+ *  결과·기록·CSV·개표방송 공개는 보관한 뒤에도 그대로 볼 수 있다. 학생 첫 화면엔 안 나오고(닫힌 투표라), 결과 페이지는 '지난 투표'로 따로 */
+function toggleArchive() {
+  var c = C(), ar = !isArch();
+  if (ar) {
+    if (c.open) return toast('투표를 닫은 뒤에 보관할 수 있어요.');
+    if (!confirm('"' + c.title + '" 투표를 보관할까요?\n투표 고르기 목록 아래 📦 보관함으로 옮겨져요.\n결과·기록은 그대로 남아서 언제든 다시 볼 수 있어요.')) return;
+  }
+  var up = { ar: ar ? true : null };
+  (ar && c.preview ? FB.update('config', { preview: false, at: FB.now() }) : Promise.resolve()).then(function () {
+    return FB.update('plist/' + A.pid, up);
+  }).then(function () { toast(ar ? '📦 보관했어요. 목록 아래 보관함에서 다시 볼 수 있어요.' : '보관을 풀었어요.'); },
+    function (e) { toast(/permission/i.test(String(e && e.message)) ? '저장이 거절됐어요. ⚙️ 설정 → 🛡️ 보안 규칙을 새로 게시해 주세요.' : '바꾸지 못했어요: ' + (e.code || e.message), 5000); });
+}
 
 /** 투표 고르기: 투표마다 다른 데이터의 구독을 끊고 새 투표로 다시 구독(학교 공통은 그대로) */
 function selectPoll(pid) {
@@ -173,11 +188,12 @@ function deletePoll() {
 /** 맨 위 투표 고르기 줄 */
 function drawPollBar() {
   var sel = $('pSel'); if (!sel) return;
-  sel.innerHTML = pidsSorted().map(function (k) {
-    var l = A.plist[k]; return '<option value="' + k + '"' + (k === A.pid ? ' selected' : '') + '>' + (l.open ? '🟢 ' : '🔒 ') + esc(l.t || '(제목 없음)') + '</option>';
-  }).join('');
+  var opt = function (k) { var l = A.plist[k]; return '<option value="' + k + '"' + (k === A.pid ? ' selected' : '') + '>' + (l.ar ? '📦 ' : l.open ? '🟢 ' : '🔒 ') + esc(l.t || '(제목 없음)') + '</option>'; };
+  var all = pidsSorted(), live = all.filter(function (k) { return !A.plist[k].ar; }), arch = all.filter(function (k) { return A.plist[k].ar; });
+  sel.innerHTML = (arch.length ? '<optgroup label="진행·준비 중인 투표">' + live.map(opt).join('') + '</optgroup><optgroup label="📦 보관함 (' + arch.length + ')">' + arch.map(opt).join('') + '</optgroup>' : live.map(opt).join(''));
   var nOpen = Object.keys(A.plist).filter(function (k) { return A.plist[k].open; }).length;
-  $('pInfo').textContent = '투표 ' + Object.keys(A.plist).length + '개 · 열림 ' + nOpen + '개';
+  $('pInfo').textContent = '투표 ' + live.length + '개 · 열림 ' + nOpen + '개' + (arch.length ? ' · 📦 보관 ' + arch.length + '개' : '');
+  var ab = $('pArch'); if (ab) { var ar = isArch(); ab.textContent = ar ? '↩ 보관 풀기' : '📦 보관하기'; ab.title = ar ? '보관함에서 꺼내 목록 위로' : '끝난 투표를 보관함으로'; }
 }
 
 /* ───────── 예전(투표 하나) 데이터 → 첫 투표(polls/p1)로 옮기기 ─────────
@@ -254,7 +270,8 @@ function staffFromLines(lines, old) {
 function C() { return cfgOf(A.d.config); }
 function shell() {
   main().innerHTML = '<div class="pollbar"><label>🗂️ 투표 고르기 <select id="pSel"></select></label><small class="muted" id="pInfo"></small>' +
-    '<span style="flex:1"></span><button class="btn main sm" id="pNew">＋ 새 투표 만들기</button></div>' +
+    '<span style="flex:1"></span><button class="btn ghost sm" id="pArch">📦 보관하기</button><button class="btn main sm" id="pNew">＋ 새 투표 만들기</button></div>' +
+    '<div class="arch-note" id="archNote" hidden>📦 <b>보관한 투표예요.</b> 결과·기록은 그대로 볼 수 있어요. 다시 쓰려면 [↩ 보관 풀기]를 눌러 주세요.</div>' +
     '<header class="ahead"><div><b><span id="hIco"></span> <span id="hTitle"></span></b><small id="hType">관리자</small></div>' +
     '<div class="tg-col"><button class="open-tg" id="openTg"></button><button class="pv-tg" id="pvTg" title="투표는 못 하고 후보·작품만 학생에게 보여 줘요"></button></div></header>' +
     '<nav class="tabs">' + [['result', '📊 결과'], ['works', '🎬 후보·작품'], ['log', '📋 투표 기록'], ['set', '⚙️ 설정'], ['addr', '🔗 주소']].map(function (t) {
@@ -265,12 +282,15 @@ function shell() {
   $('pvTg').onclick = togglePreview;
   $('pSel').onchange = function () { selectPoll($('pSel').value); };
   $('pNew').onclick = newPoll;
+  $('pArch').onclick = toggleArchive;
   drawPollBar();
 }
 function drawHead() {
   if (!$('hTitle')) return;
   var c = C();
   $('hTitle').textContent = c.title; $('hIco').textContent = c.T.ico;
+  if ($('archNote')) $('archNote').hidden = !isArch();
+  drawPollBar();
   $('hType').textContent = '관리자 · ' + c.T.name + (c.type === 'elect' ? '' : ' ' + c.pick + '개') + (c.secret ? ' · 🔒 비밀투표' : '');
   var tw = main().querySelector('.tabs [data-t=works]'); if (tw) tw.textContent = '🎬 ' + (c.type === 'elect' ? '후보' : c.type === 'survey' ? '보기' : '작품');
   var b = $('openTg');
@@ -285,12 +305,17 @@ function drawHead() {
 function togglePreview() {
   var c = C(), v = !c.preview;
   if (c.open) return toast('투표가 열려 있을 때는 미리 보기를 따로 켤 필요가 없어요.');
+  if (v && isArch()) return toast('보관한 투표예요. [↩ 보관 풀기]를 먼저 눌러 주세요.');
   if (v && !Object.keys(A.d.works || {}).length) return toast(c.T.opt + '을(를) 먼저 넣어 주세요.');
   if (v && !confirm('후보·작품을 학생들에게 미리 보여 줄까요?\n투표는 할 수 없고, 보기만 해요. (반·모둠 이름은 안 보여요)')) return;
   FB.update('config', { preview: v, at: FB.now() }).then(function () { toast(v ? '미리 보기를 공개했어요. 학생 화면에서 볼 수 있어요.' : '미리 보기를 껐어요.'); }, function (e) { toast(/permission/i.test(String(e && e.message)) ? '보안 규칙을 새로 게시해 주세요(⚙️ 설정 → 규칙 복사).' : '저장하지 못했어요.', 5000); });
 }
 function toggleOpen() {
   var c = C(), o = !c.open;
+  if (o && isArch()) {
+    if (!confirm('보관한 투표예요. 보관을 풀고 다시 열까요?')) return;
+    FB.update('plist/' + A.pid, { ar: null }).catch(function () {});
+  }
   if (o) {
     var n = Object.keys(A.d.works || {}).length;
     if (n < Math.max(2, c.pick)) return toast(c.T.opt + '을(를) ' + Math.max(2, c.pick) + '개 이상 넣어야 열 수 있어요.');
@@ -1149,7 +1174,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261214f';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261215a';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';

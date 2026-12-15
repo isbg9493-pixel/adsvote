@@ -57,7 +57,9 @@ window.addEventListener('stage3d', function () { if (!RS.playing && ($('thPick')
 /** 지금 시각(ms) — Firebase 가 붙어 있으면 서버 시계, 아니면(샘플만 볼 때) 이 기기 시계 */
 function nowMs() { return window.FB && FB.now ? FB.now() : Date.now(); }
 function latestPub() {
-  var ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub; });
+  // 📦 보관한 투표는 '가장 최근'으로 고르지 않는다(주소 ?p= 나 아래 '지난 투표' 단추로는 볼 수 있음)
+  var ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub && !RS.plist[k].ar; });
+  if (!ids.length) ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub; });
   ids.sort(function (a, b) { return RS.plist[b].pub - RS.plist[a].pub; });
   return ids[0] || Object.keys(RS.plist || {})[0] || '';
 }
@@ -94,9 +96,11 @@ function getSeal(cb) {
 function otherBtns() {
   var ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub && k !== RS.pid; });
   if (!ids.length || RS.demo) return '';
-  return '<div class="demo-pick">🗂️ 다른 투표 결과 ' + ids.map(function (k) {
-    return '<button class="du" data-pp="' + k + '">' + esc((RS.plist[k].ico || '') + ' ' + RS.plist[k].t) + '</button>';
-  }).join('') + '</div>';
+  var btn = function (k) { return '<button class="du" data-pp="' + k + '">' + esc((RS.plist[k].ico || '') + ' ' + RS.plist[k].t) + '</button>'; };
+  var live = ids.filter(function (k) { return !RS.plist[k].ar; }), arch = ids.filter(function (k) { return RS.plist[k].ar; });
+  arch.sort(function (a, b) { return RS.plist[b].pub - RS.plist[a].pub; });
+  return (live.length ? '<div class="demo-pick">🗂️ 다른 투표 결과 ' + live.map(btn).join('') + '</div>' : '') +
+    (arch.length ? '<details class="demo-pick arch"><summary>📦 지난 투표 결과 ' + arch.length + '개</summary>' + arch.map(btn).join('') + '</details>' : '');
 }
 function setRes(v) {
   RS.res = v;

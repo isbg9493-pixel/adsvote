@@ -91,6 +91,9 @@
         },
         "pv": {
           ".validate": "newData.isBoolean()"
+        },
+        "ar": {
+          ".validate": "newData.isBoolean()"
         }
       }
     },
@@ -419,7 +422,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261214f'",
+        ".read": "$v === 'r20261215a'",
         ".write": false
       }
     }
