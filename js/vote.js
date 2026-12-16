@@ -44,12 +44,24 @@ function boot() {
     V.plist = v || {};
     if (V.pid && !V.plist[V.pid]) { V.pid = ''; FB.setPoll(''); }        // 지금 투표가 지워짐
     if (!V.pid) return choose();
-    if (V.screen === 'home' || V.screen === 'preview') home();
-  // 반·번호·코드 고르는 중에 투표가 닫히면 처음 화면으로(작품도 더는 못 읽으므로)
-  else if ((k === 'config' || k === 'works') && !C().open && V.screen !== 'list') { toast('투표가 닫혔어요.'); home(); }                                   // '다른 투표' 버튼 갱신
+    if (V.screen === 'home' || V.screen === 'preview') home();   // '다른 투표' 버튼 갱신
   }, function () {
     main().innerHTML = '<section class="hero fadein"><div class="hero-ico">🛠️</div><h1>준비하고 있어요</h1><p class="muted">선생님이 투표 앱을 고치는 중이에요. 잠시 뒤에 새로고침해 주세요.</p></section>';
   });
+  /* 🔌 접속 아끼기(2026-12-16): 무료 Firebase 는 동시에 100대까지만 붙는다 → 전교가 한꺼번에 투표해도 넘지 않게
+     이 화면은 평소엔 끊어 두고, 고르는 화면(처음·반·번호·직책)을 누를 때와 표를 보낼 때만 잠깐 붙는다.
+     작품을 고르는 동안(가장 긴 시간)은 끊겨 있다. 처음 화면에 그냥 켜 둔 기기는 40초쯤마다 잠깐 붙어 새 소식을 받는다. */
+  if (FB.save) {
+    FB.save();
+    var NAV = { home: 1, list: 1, cls: 1, nums: 1, roles: 1, tallyPick: 1, pin: 1 }, lastPeek = Date.now(), gap = 30000 + Math.random() * 20000;
+    document.addEventListener('pointerdown', function () { if (NAV[V.screen]) { lastPeek = Date.now(); FB.peek(4000); } }, true);
+    setInterval(function () {
+      if (!V.plist || (V.pid && !V.ready)) return FB.peek(8000);   // 아직 처음 데이터를 받는 중(느린 와이파이) → 끊지 않는다
+      if (document.hidden || V.screen === 'vote' || V.screen === 'tally') return;
+      if (Date.now() - lastPeek > gap) { lastPeek = Date.now(); gap = 30000 + Math.random() * 20000; FB.peek(3500); }
+    }, 5000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { lastPeek = Date.now(); FB.peek(4000); } });
+  }
   $('goHome').onclick = function () {
     if (V.screen === 'vote' && V.picks.length && !confirm('고른 것이 지워져요. 처음으로 갈까요?')) return;
     if (V.pid) home(); else choose();

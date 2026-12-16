@@ -41,8 +41,12 @@ function S3() { return window.Stage3D && window.Stage3D.on ? window.Stage3D : nu
    여러 투표: 주소 ?p=투표 → 그 투표 결과. 없으면 가장 최근에 공개한 투표 결과(다른 결과는 처음 화면 버튼으로) */
 fbReady.then(function () {
   var q = new URLSearchParams(location.search).get('p') || '';
-  FB.on('plist', function (v) {
+  /* 🔌 접속 아끼기(2026-12-16): 결과 화면은 실시간 연결을 잡아 두지 않는다(무료 Firebase 동시 100대 한도 — 모든 교실·학생이 열어도 되게).
+     작은 목록(plist)만 5초마다 물어보고, 공개가 바뀐 것(plist.pub)을 알았을 때만 결과를 한 번 받는다. */
+  if (FB.goLite) { FB.goLite(); FB.onLive(function () { if (RS.pid != null) watch(RS.pid); }); }
+  (FB.sub || FB.on)('plist', function (v) {
     RS.plist = v || {};
+    if (RS.pid && RS.lite && RS.pubSeen !== pubOf(RS.pid)) pull(RS.pid);   // 공개가 새로 되었거나 바뀜 → 한 번 받기
     var want = RS.plist[q] ? q : (RS.pid && RS.plist[RS.pid] ? RS.pid : latestPub());
     if (want !== RS.pid) watch(want);
     else if (!RS.playing && !RS.demo && !RS.fin) idle();   // 다른 결과 버튼 갱신(마지막 화면은 그대로)
@@ -68,12 +72,44 @@ function watch(pid) {
   if (RS.off) { try { RS.off(); } catch (e) {} RS.off = null; }
   RS.pid = pid; FB.setPoll(pid); RS.real = null; if (!RS.demo) { RS.theme = ''; RS.dur = 0; }
   if (pid) { var u = new URL(location.href); u.searchParams.set('p', pid); history.replaceState(null, '', u.toString()); }
-  RS.off = FB.on('public/result', function (v) {
+  var onRes = function (v) {
     if (RS.pid !== pid) return;
     RS.real = v || null; RS.sealing = false;   // 공개가 바뀌면 잠금 받기도 처음부터
     if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
     stop(); RS.solo = false; RS.goTheme = ''; setRes(RS.real); idle();
-  }, function () { if (!RS.demo) idle(); });
+  };
+  RS.lite = !!(window.FB && FB.lite);
+  if (!RS.lite) { RS.off = FB.on('public/result', onRes, function () { if (!RS.demo) idle(); }); return; }
+  /* 가볍게: 결과는 한 번만 받고(그림이 들어 있어 클 수 있다), 그 뒤엔 plist.pub 이 바뀔 때와
+     함께 시작 시각(go, 작은 값)이 달라졌을 때만 다시 받는다 */
+  RS.onRes = onRes; pull(pid);
+  var goOff = FB.sub('public/result/go', function (g) {
+    if (RS.pid !== pid || RS.pulling) return;
+    if ((g || 0) !== ((RS.real && RS.real.go) || 0)) pull(pid);
+  }, function () {}, 15000);
+  RS.off = function () { goOff(); RS.onRes = null; };
+}
+function pubOf(pid) { var l = (RS.plist || {})[pid]; return (l && l.pub) || 0; }
+/** (가볍게 모드) 공개 결과를 한 번 받아 화면에 반영 */
+function pull(pid) {
+  if (RS.pulling === pid) return; RS.pulling = pid;
+  var seen = pubOf(pid);
+  FB.get('public/result').then(function (v) {
+    RS.pulling = ''; if (RS.pid !== pid || !RS.onRes) return;
+    RS.pubSeen = seen;
+    if (JSON.stringify(v || null) === JSON.stringify(stripGot(RS.real))) return;   // 달라진 게 없으면 화면을 건드리지 않는다
+    RS.onRes(v);
+  }, function () {
+    RS.pulling = ''; if (RS.pid !== pid) return;
+    if (!RS.demo && !RS.real) idle();
+    setTimeout(function () { if (RS.pid === pid && RS.onRes && RS.pubSeen !== seen) pull(pid); }, 5000);   // 못 받았으면 조금 뒤 다시
+  });
+}
+/** 잠금 풀린 순위를 합쳐 둔 결과에서 그 부분을 떼고 견주기(같은 공개인지 보려고) */
+function stripGot(r) {
+  if (!r) return null; if (!r._got) return r;
+  var o = {}; Object.keys(r).forEach(function (k) { if (k !== '_got' && !(r.seal && (k === 'ev' || k === 'rows' || k === 'winners' || k === 'winWorks'))) o[k] = r[k]; });
+  return o;
 }
 /* 🔒 함께 시작 잠금: public/result.seal 이면 순위·표(ev·rows·winners·winWorks)는 polls/{pid}/sealed 에 있고,
    보안 규칙이 서버 시각으로 '정한 시각 3초 전'부터만 읽게 한다 → 시각 전에는 이 화면도 1위를 모른다.

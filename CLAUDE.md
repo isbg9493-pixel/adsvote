@@ -19,6 +19,8 @@
 | `js/config.js` | `DEFAULT_FB` 연결 코드 (adsvote 프로젝트, 비밀 아님) |
 | `database.rules.json` | 보안 규칙 — setup.html·⚙️ 설정 [규칙 복사]가 이 파일을 그대로 복사해 준다. **바꾸면 Firebase 콘솔에 다시 게시해야 함**. 맨 끝 `_rv/{버전}` 은 읽기 확인용: admin.js `RULES_VER` 과 같은 글자일 때만 읽힘 → 설정 화면 ✅/⚠️. **규칙을 바꾸면 둘 다 올린다** |
 | `tools/test-score.cjs` | 점수 계산 시험: `node tools/test-score.cjs` |
+| `tools/e2e.py` + `tools/fake/*.js` | 🧪 흐름 시험(2026-12-16): `python3 tools/e2e.py` → '모두 통과 ✅'. **진짜 js/fb.js 를 그대로 쓰고** 그 밑의 Firebase SDK(gstatic)·REST 주소만 가짜로 바꾼다(가짜 DB 가 규칙 핵심 흉내: 작품 읽기·잠금 시각·표 한 번·자동 마감). 학생 투표·접속 아끼기·자동 마감·관리자 예약 공개·결과 화면(가볍게/REST 막힘)·샘플. 새 경로·규칙을 만들면 `tools/fake/firebase-database.js` 의 canRead/canWrite 도 함께 |
+| 🔌 **접속 아끼기** (2026-12-16, fb.js `FB.save`·`peek`·`goLite`·`sub`) | 무료 Firebase 는 **동시에 붙은 기기 100대**까지(탭 하나 = 1대, 못 늘림) → 전교가 한꺼번에 투표하거나 모든 교실이 결과 화면을 열면 넘을 수 있다. ① **투표 화면 = 아끼기**(`FB.save()`): 평소엔 `goOffline`, 고르는 화면(처음·반·번호·직책·PIN)을 누를 때 4초·읽기/쓰기 동안·처음 화면에 켜 둔 기기는 30~50초마다 3.5초만 붙는다. 작품을 고르는 동안(가장 긴 시간)은 끊겨 있고 받아 둔 데이터로 움직인다. 표는 붙은 뒤 서버가 받아야 '완료'. 처음 데이터를 다 받기 전엔 끊지 않는다. ② **결과 화면 = 가볍게**(`FB.goLite()`): 서버 시계만 받고 끊은 뒤 REST 로 — 작은 목록 `plist` 를 5초마다, 공개 도장 `plist/{pid}/pub`(admin `pubWrite` 가 공개·시각 바꾸기·끄기 때마다 새로 찍음)이 바뀌면 `public/result` 를 **한 번** 받는다(그림이 들어 있어 클 수 있어 자주 받지 않음), `public/result/go` 는 15초마다(옛 관리 화면 대비), 잠금(sealed)도 REST. REST 가 두 번 연달아 안 되면 저절로 실시간(`goLive`). ③ 관리 화면은 늘 붙어 있음. `?live=1` = 둘 다 끄기. 일부러 끊어 둔 동안은 빨간 연결 띠를 띄우지 않는다. **새로 FB.on 을 쓰면 아끼기 화면에선 5초 붙었다 끊긴다 — 계속 들어야 하는 것이 생기면 peek 주기를 본다** |
 
 빌드 도구 없음. 고치고 푸시하면 GitHub Pages에 그대로 올라간다.
 **Pages는 최대 10분 캐시** → js/css를 고치면 html 네 개의 `?v=날짜+글자`를 함께 올린다 (예 `20261212d` → `20261212e`).

@@ -512,7 +512,11 @@ function pubWrite(full) {
     SEAL_KEYS.forEach(function (k) { if (pub[k] !== undefined) { seal[k] = pub[k]; delete pub[k]; } });
     pub.seal = 1;
   }
-  return FB.update('', { 'public/result': pub, sealed: seal });   // 두 곳을 한 번에(중간 상태가 안 생기게)
+  // 두 곳을 한 번에(중간 상태가 안 생기게). 그 뒤 목록의 pub(공개 도장)을 새로 찍는다 —
+  // 결과 화면은 실시간 연결 대신 이 작은 목록만 몇 초마다 물어보다가, 도장이 바뀌면 결과를 다시 받는다(접속 아끼기)
+  return FB.update('', { 'public/result': pub, sealed: seal }).then(function () {
+    return FB.update('plist/' + A.pid, { pub: FB.now() }).catch(function () {});
+  });
 }
 /** 지금 공개 중인 결과를 잠금 풀린 모양(전부)으로 다시 합친다 — 함께 시작 시각을 바꾸거나 끌 때 */
 function fullPub() {
@@ -576,7 +580,7 @@ function publishWith(R, o) {
     total: sec ? R.rows.filter(function (r) { return r.sec === sec; }).reduce(function (a, r) { return a + r.raw; }, 0) : R.totalVotes, t0: t0, at: FB.now()
   };
   if (!data.go) delete data.go;   // Firebase 는 null 필드를 안 받는 곳이 있어 아예 뺌
-  return pubWrite(data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); return data; });
+  return pubWrite(data).then(function () { return data; });
 }
 /* ───────── ⏰ 자동 마감·개표 (2026-12-16) ─────────
    선생님이 바빠서 [투표 닫기]·[결과 공개]를 누를 틈이 없을 때: 정한 시각(config.closeAt)이 되면
