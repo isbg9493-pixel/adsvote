@@ -62,8 +62,8 @@ function boot() {
     }, 5000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden) { lastPeek = Date.now(); FB.peek(4000); } });
   }
-  $('goHome').onclick = function () {
-    if (V.screen === 'vote' && V.picks.length && !confirm('고른 것이 지워져요. 처음으로 갈까요?')) return;
+  $('goHome').onclick = async function () {
+    if (V.screen === 'vote' && V.picks.length && !await AK.confirm('고른 것이 지워져요. 처음으로 갈까요?')) return;
     if (V.pid) home(); else choose();
   };
 }

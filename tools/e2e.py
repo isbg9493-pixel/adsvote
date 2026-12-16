@@ -25,11 +25,11 @@ def base_db():
                              'votes': {'5-1': {'01': {'p1': 'w1', 'p2': 'w2', 'at': now - 60000}, '02': {'p1': 'w1', 'p2': 'w3', 'at': now - 50000}}},
                              'voted': {'5-1': {'01': now - 60000, '02': now - 50000}}}}}
 
-async def page(br, url, errs, db, admin=False, rest='ok', w=1280, h=900):
+async def page(br, url, errs, db, admin=False, rest='ok', w=1280, h=900, ak_auto=True):
     pg = await br.new_page(viewport={'width': w, 'height': h})
     pg.on('pageerror', lambda e: errs.append(url + ': ' + str(e)))
     pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
-    await pg.add_init_script('window.__DB=' + json.dumps(db, ensure_ascii=False) + ';window.__ADMIN=' + ('true' if admin else 'false') + ';window.__restN=0;')
+    await pg.add_init_script('window.__DB=' + json.dumps(db, ensure_ascii=False) + ';window.__ADMIN=' + ('true' if admin else 'false') + ';window.__restN=0;window.__AK_AUTO=' + ('true' if ak_auto else 'false') + ';')
     async def route(r):
         u = r.request.url
         m = re.search(r'gstatic\.com/firebasejs/[^/]+/(firebase-(?:app|auth|database)\.js)', u)
@@ -145,6 +145,16 @@ async def main():
         r = await page(br, 'result.html?demo=pick', errs, {}); await r.wait_for_timeout(800)
         check('샘플 화면', await r.locator('#main').count() == 1 and len(await r.inner_text('#main')) > 20)
         await r.close()
+
+        print('⑥ 앱 안 확인 창(appkit.js): 브라우저 기본 창 대신')
+        a = await page(br, 'admin.html?p=p1', errs, base_db(), admin=True, ak_auto=False)
+        await a.click('#openTg'); await a.wait_for_timeout(300)
+        check('닫기 → 앱 안 확인 창이 뜸', await a.locator('.ak-bg .ak-msg').count() == 1 and '닫을까요' in await a.inner_text('.ak-msg'))
+        await a.click('.ak-btn.no'); await a.wait_for_timeout(300)
+        check('취소하면 그대로 열려 있음', await a.evaluate('__DB.polls.p1.config.open') is True)
+        await a.click('#openTg'); await a.wait_for_timeout(200); await a.click('.ak-btn.ok'); await a.wait_for_timeout(500)
+        check('확인하면 닫힘', await a.evaluate('__DB.polls.p1.config.open') is False)
+        await a.close()
 
         check('화면 오류 없음', not errs, errs[:3])
         await br.close()

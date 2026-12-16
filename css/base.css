@@ -61,3 +61,9 @@ table.tb{width:100%;border-collapse:collapse;font-size:15px}
 .pill.ok{background:#e1f5ec;color:var(--ok)}
 .pill.no{background:#fde8e8;color:var(--bad)}
 .pill.y{background:#fff3cf;color:#8a5a00}
+
+/* ♿ 기기 설정 따르기 (2026-12-16)
+   · 이 앱은 밝은 화면 하나만 있다 → 기기가 다크 모드여도 입력칸·스크롤바가 어둡게 바뀌지 않게
+   · '움직임 줄이기'를 켠 기기에서는 꾸밈 움직임(통통·반짝·흔들림)을 거의 없앤다 */
+:root{color-scheme:light}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
