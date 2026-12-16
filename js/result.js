@@ -164,7 +164,9 @@ function endDemo() { stop(); RS.demo = ''; setRes(RS.real); idle(); }
 
 /* ───────── 처음 화면 ───────── */
 function idle() {
-  var r = RS.res;
+  var r = RS.res; clearInterval(RS.awT);
+  var lp = (RS.plist || {})[RS.pid] || {};
+  if (!RS.demo && lp.ca && (!r || (r.at || 0) < lp.ca)) return autoWait(lp.ca);   // ⏰ 자동 마감·개표를 기다리는 중
   var demoBtns = '<div class="demo-pick">🧪 샘플로 미리보기 ' + Object.keys(DEMOS).map(function (k) {
     return '<button class="du' + (RS.demo === k ? ' on' : '') + '" data-demo="' + k + '">' + DEMOS[k].name + '</button>';
   }).join('') + (RS.demo && RS.real ? '<button class="du" id="demoOff">↩ 실제 결과로</button>' : '') + '</div>' +
@@ -193,6 +195,31 @@ function idle() {
   $('go').onclick = function () { begin(th); };
   $('skip').onclick = function () { RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; finale(); };
   bindDemo();
+}
+/* ───────── ⏰ 자동 마감·개표 기다리기 (2026-12-16) ─────────
+   관리자가 '자동 마감'을 예약하면 plist.ca = 마감 시각. 그 전엔 마감까지 남은 시간, 지나면 '개표 준비 중'.
+   관리 화면이 결과를 공개하면(public/result) 보통의 ⏰ 함께 시작 화면으로 저절로 넘어간다. */
+function autoWait(ca) {
+  var d = new Date(ca), when = (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes());
+  var title = ((RS.plist || {})[RS.pid] || {}).t || '';
+  main().innerHTML = '<section class="wait fadein go-wait"><p class="r-tag">' + esc(title) + '</p><h1>📺 개표방송</h1>' +
+    '<p class="go-when" id="awWhen"></p><div class="go-left" id="awLeft"></div><p class="muted small" id="awNote"></p>' + otherBtns() + '</section>';
+  bindDemo();
+  function tick() {
+    if (!$('awLeft')) return clearInterval(RS.awT);
+    var left = ca - nowMs();
+    if (left > 0) {
+      var sec = Math.ceil(left / 1000), h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s2 = sec % 60;
+      $('awWhen').innerHTML = '⏰ <b>' + when + '</b>에 투표가 끝나고 개표방송이 시작돼요';
+      $('awLeft').textContent = (h ? h + ':' + pad2(m) : m) + ':' + pad2(s2);
+      $('awNote').textContent = '이 화면을 켜 두면 저절로 시작해요.';
+    } else {
+      $('awWhen').innerHTML = '🗳️ <b>투표 마감!</b> 개표를 준비하고 있어요';
+      $('awLeft').textContent = '…';
+      $('awNote').textContent = left < -120000 ? '선생님의 투표 관리 화면이 열리면 시작해요.' : '곧 시작해요. 잠시만 기다려 주세요.';
+    }
+  }
+  tick(); RS.awT = setInterval(tick, 500);
 }
 /* ───────── ⏰ 함께 시작: 정한 시각까지 기다렸다가 모든 교실이 같이 ─────────
    연출·개표 시간은 관리자가 공개할 때 고른 것으로 고정(시간이 다르면 끝나는 때가 달라지니까). */

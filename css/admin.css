@@ -138,3 +138,9 @@ details.card.one summary{cursor:pointer;color:var(--main)}
 
 /* 📦 보관한 투표 (2026-12-15) */
 .arch-note{background:#fff6dc;border:2px dashed #e2b94b;border-radius:14px;padding:8px 14px;margin:-2px 0 10px;font-size:15px}
+/* ⏰ 자동 마감·개표 (2026-12-16) */
+.auto-box{margin-top:14px;padding:12px 14px;border:1.5px dashed #c9cfe0;border-radius:12px}
+.auto-box.on{border-style:solid;border-color:#f0b429;background:#fff8e6}
+.auto-box label{display:inline-flex;align-items:center;gap:6px;margin:0 8px;font-weight:700;font-size:14px}
+.auto-box input[type=time]{width:auto;min-width:120px}
+.auto-box .warn{color:#8a5a00}

@@ -102,9 +102,12 @@ function cfgOf(c) {
   var pts = String(c.rankPts || '').split(/[^0-9.]+/).map(Number).filter(function (x) { return x > 0; });
   if (type === 'rank') { while (pts.length < pick) pts.push(Math.max(1, pick - pts.length)); pts = pts.slice(0, pick); }
   else pts = [];
+  // ⏰ 자동 마감(2026-12-16): closeAt(서버 시각 ms)이 지나면 open 이어도 닫힌 것으로 본다(보안 규칙도 그 뒤 표를 거절)
+  var closeAt = Number(c.closeAt) || 0, nowT = (typeof window !== 'undefined' && window.FB && window.FB.now) ? window.FB.now() : Date.now();
+  var ended = !!(closeAt && nowT >= closeAt);
   return {
     title: c.title || '우리 학교 투표',
-    open: !!c.open, type: type, T: TYPES[type], pick: pick, pts: pts,
+    open: !!c.open && !ended, closeAt: closeAt, ended: !!c.open && ended, type: type, T: TYPES[type], pick: pick, pts: pts,
     preview: !c.open && !!c.preview,                               // 👀 미리 보기 공개: 닫혀 있을 때만 — 후보·작품만 보고 투표는 못 함
     secs: secs,                                                    // 부문 이름들(부문 선거일 때만 2개 이상, 아니면 [])
     self: c.self === undefined ? type === 'pick' : !!c.self,      // 자기 반 몰표 보정 (예전 설정은 켜짐)

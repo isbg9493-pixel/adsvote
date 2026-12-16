@@ -78,6 +78,7 @@ function start() {
     var q = new URLSearchParams(location.search).get('p'), saved = store('av_pid');
     shell();
     selectPoll(A.plist[q] ? q : A.plist[saved] ? saved : firstPid());
+    setInterval(autoTick, 2000);   // ⏰ 자동 마감·개표 시각을 지켜본다
   }).catch(function (e) { console.error(e); toast('시작하지 못했어요: ' + (e.code || e.message) + '\n(보안 규칙을 새로 게시했는지 확인해 주세요)', 6000); });
 }
 function pidsSorted() { return Object.keys(A.plist).sort(function (a, b) { return (A.plist[a].o || 0) - (A.plist[b].o || 0) || (a < b ? -1 : 1); }); }
@@ -132,7 +133,8 @@ function syncList() {
   var l = A.plist[A.pid] || {}, T = TYPES[c.type] || TYPES.pick, up = {};
   if (l.t !== c.title) up.t = String(c.title).slice(0, 40);
   if (!!l.open !== !!c.open) up.open = !!c.open;
-  var pv = !c.open && !!c.preview; if (!!l.pv !== pv) up.pv = pv;   // 👀 미리 보기 공개 → 학생 첫 화면 목록에
+  var pv = !c.open && !!c.preview; if (!!l.pv !== pv) up.pv = pv;
+  var ca = c.open && Number(c.closeAt) ? Number(c.closeAt) : 0; if ((l.ca || 0) !== ca) up.ca = ca || null;   // ⏰ 자동 마감 시각 → 학생 목록·결과 페이지가 봄   // 👀 미리 보기 공개 → 학생 첫 화면 목록에
   if (l.ico !== T.ico) up.ico = T.ico;
   if (l.o === undefined) up.o = 0;
   if (Object.keys(up).length) FB.update('plist/' + A.pid, up).catch(function (e) { console.warn('[plist]', e); });
@@ -295,7 +297,7 @@ function drawHead() {
   var tw = main().querySelector('.tabs [data-t=works]'); if (tw) tw.textContent = '🎬 ' + (c.type === 'elect' ? '후보' : c.type === 'survey' ? '보기' : '작품');
   var b = $('openTg');
   b.className = 'open-tg ' + (c.open ? 'on' : 'off');
-  b.innerHTML = c.open ? '🟢 투표 중 <small>눌러서 닫기</small>' : '🔒 닫힘 <small>눌러서 열기</small>';
+  b.innerHTML = c.open ? '🟢 투표 중 <small>' + (c.closeAt ? '⏰ ' + goText(c.closeAt) + ' 자동 마감' : '눌러서 닫기') + '</small>' : c.ended ? '⏰ 마감됨 <small>개표 준비 중</small>' : '🔒 닫힘 <small>눌러서 열기</small>';
   // 👀 미리 보기 공개: 닫혀 있을 때만 쓸 수 있다(열면 저절로 꺼짐)
   var pb = $('pvTg'); if (!pb) return;
   pb.hidden = !!c.open;
@@ -311,7 +313,11 @@ function togglePreview() {
   FB.update('config', { preview: v, at: FB.now() }).then(function () { toast(v ? '미리 보기를 공개했어요. 학생 화면에서 볼 수 있어요.' : '미리 보기를 껐어요.'); }, function (e) { toast(/permission/i.test(String(e && e.message)) ? '보안 규칙을 새로 게시해 주세요(⚙️ 설정 → 규칙 복사).' : '저장하지 못했어요.', 5000); });
 }
 function toggleOpen() {
-  var c = C(), o = !c.open;
+  var c = C(), raw = A.d.config || {}, o = !c.open;
+  if (c.ended) {   // ⏰ 자동 마감 시각이 지났는데 아직 개표 전
+    if (!confirm('⏰ 자동 마감 시각이 지나 투표가 닫혔어요.\n자동 개표 예약을 끄고 투표를 다시 열까요?')) return;
+    return FB.update('config', { open: true, closeAt: null, auto: null, at: FB.now() }).then(function () { toast('투표를 다시 열었어요(자동 마감 예약은 꺼졌어요).'); });
+  }
   if (o && isArch()) {
     if (!confirm('보관한 투표예요. 보관을 풀고 다시 열까요?')) return;
     FB.update('plist/' + A.pid, { ar: null }).catch(function () {});
@@ -328,13 +334,15 @@ function toggleOpen() {
     if (!c.keyAt && hasHow('staff', 'tally')) toast('⚠️ 교직원 코드를 아직 안 정했어요. 교직원 투표·일괄 입력이 안 돼요(⚙️ 설정).', 5000);
   }
   if (!o && !confirm('투표를 닫을까요? 닫으면 아무도 투표할 수 없어요.')) return;
-  var up = { open: o, at: FB.now() }; if (o && c.preview) up.preview = false;   // 투표를 열면 미리 보기는 끔(닫은 뒤 다시 미리 보기로 돌아가지 않게)
+  var up = { open: o, at: FB.now() }; if (o && c.preview) up.preview = false;
+  if (o && raw.closeAt && raw.closeAt <= FB.now()) { up.closeAt = null; up.auto = null; }   // 지난 마감 시각이 남아 있으면 새로 열 때 지움(규칙이 표를 막지 않게)
+  if (!o && raw.auto) toast('⏰ 자동 개표 예약은 그대로예요. ' + goText(raw.closeAt) + '에 개표방송이 시작돼요(그만두려면 📊 결과 탭에서 예약 취소).', 5000);   // 투표를 열면 미리 보기는 끔(닫은 뒤 다시 미리 보기로 돌아가지 않게)
   FB.update('config', up).then(function () { toast(o ? '투표를 열었어요!' : '투표를 닫았어요.'); });
 }
 function hasHow() { var hs = [].slice.call(arguments), g = A.d.groups || {}; return Object.keys(g).some(function (k) { return hs.indexOf(g[k].how) >= 0; }); }
 function onData(k) {
   if (!$('tab') || !A.pid || !A.d.config) return;
-  if (k === 'config') drawHead();
+  if (k === 'config') { drawHead(); autoTick(); }
   // 입력 중인 화면(작품 폼·설정)은 통째로 다시 그리지 않는다
   if (A.tab === 'result' || A.tab === 'log') drawTab();
   else if (A.tab === 'works' && k === 'works') drawWorkList();
@@ -381,6 +389,10 @@ function scoreName() {
 
 /* ───────── 📊 결과 ───────── */
 function tabResult() {
+  // 표가 들어올 때마다 이 화면을 다시 그린다 → 공개 칸에서 고르던 값이 처음으로 돌아가지 않게 적어 두었다가 되돌림
+  var keepV = {}, keepC = {};
+  ['pMode', 'pTheme', 'pDur', 'pTop', 'pAt', 'acAt', 'pSec'].forEach(function (id) { if ($(id)) keepV[id] = $(id).value; });
+  ['pScore', 'pCls'].forEach(function (id) { if ($(id)) keepC[id] = $(id).checked; });
   var c = C(), R = compute(), cls = A.d.classes || {}, works = A.d.works || {}, groups = A.d.groups || {};
   // 참여 현황: 투표 대상 순서대로
   var gk = Object.keys(groups).sort(function (a, b) { return (groups[a].o || 0) - (groups[b].o || 0); });
@@ -455,12 +467,14 @@ function tabResult() {
       '<div class="row" style="margin-top:12px"><button class="btn yellow" id="pGo">📢 결과 공개하기</button>' +
       (pub ? '<button class="btn danger" id="pOff">공개 내리기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { p: A.pid })) + '">결과 페이지 열기 ↗</a>' : '') +
       '<button class="btn ghost" id="csv">📥 CSV 내려받기</button><a class="btn ghost" target="_blank" href="' + esc(pageURL('result.html', { demo: '1' })) + '">🧪 샘플로 개표방송 미리보기 ↗</a>' +
-      '<button class="btn ghost" id="goDemo">⏰ 샘플로 함께 시작 시험 ↗</button></div>' +
+      '<button class="btn ghost" id="goDemo">⏰ 샘플로 함께 시작 시험 ↗</button></div>' + autoHtml(c) +
       (pub ? '<p class="hint">지금 공개 중: ' + (pub.mode === 'raw' ? '단순 득표' : '설정 점수') + ' 기준 · ' + new Date(pub.at).toLocaleString('ko-KR') + '</p>' +
         '<div class="row go-row"><b>' + (pub.go ? '⏰ ' + goText(pub.go) + ' 함께 시작' + (pub.go < FB.now() ? ' (지났어요)' : '') : '⏰ 함께 시작 안 함 — 교실마다 시작') + '</b>' +
         '<button class="btn ghost sm" id="goSet">⏰ 위 시각으로 바꾸기</button>' + (pub.go ? '<button class="btn ghost sm" id="goOff">함께 시작 끄기</button>' : '') + '</div>' : '') + '</div>';
   if (pub) { $('pTheme').value = ({ '3d': 'run3d', swim: 'swim3d', car: 'car3d' })[pub.theme] || pub.theme || 'run3d'; $('pDur').value = String(pub.dur || 60); }
   if (pub && pub.go) { var gd = new Date(pub.go); $('pAt').value = pad2(gd.getHours()) + ':' + pad2(gd.getMinutes()); }
+  Object.keys(keepV).forEach(function (id) { if ($(id)) $(id).value = keepV[id]; });
+  Object.keys(keepC).forEach(function (id) { if ($(id)) $(id).checked = keepC[id]; });
   if ($('goSet')) $('goSet').onclick = function () {
     var go = goFrom(); if (go === false) return;
     if (!go) return toast('⏰ 함께 시작 칸에 시각을 먼저 넣어 주세요.');
@@ -479,6 +493,7 @@ function tabResult() {
   };
 
   $('pGo').onclick = function () { publish(R); };
+  autoBind();
   if ($('pOff')) $('pOff').onclick = function () { if (confirm('결과 공개를 내릴까요?')) FB.update('', { 'public/result': null, sealed: null }).then(function () { FB.remove('plist/' + A.pid + '/pub').catch(function () {}); toast('공개를 내렸어요.'); }); };
   $('csv').onclick = function () { downloadCSV(R); };
 }
@@ -515,43 +530,105 @@ function goFrom() {
   return d.getTime();
 }
 function goText(ms) { var d = new Date(ms); return (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes()); }
+/** 결과 공개(화면의 선택으로) */
 function publish(R) {
-  var c = C(), mode = $('pMode').value, top = Number($('pTop').value), list = mode === 'raw' ? R.raw : R.score, win = mode === 'raw' ? R.rawWin : R.scoreWin;
+  var c = C();
   if (!R.totalVotes) return toast('아직 표가 없어요.');
   var go = goFrom(); if (go === false) return;
   if (c.open && !confirm('투표가 아직 열려 있어요. 그래도 지금까지의 결과로 공개할까요?')) return;
-  var works = A.d.works || {}, showCls = $('pCls').checked, opts = {};
+  publishWith(R, pubOpts(go)).then(function (data) { toast(data.go ? '결과를 공개했어요! ' + goText(data.go) + '에 결과 링크를 연 모든 화면이 함께 시작해요.' : '결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 5000); },
+    function (e) { toast(failText('공개하지 못했어요', e), 6000); });
+}
+/** 공개 칸에서 지금 고른 것 → 공개 설정 (⏰ 자동 개표 예약도 이것을 저장해 둔다) */
+function pubOpts(go) {
+  return { mode: $('pMode').value, top: Number($('pTop').value), cls: $('pCls').checked, score: $('pScore').checked, theme: $('pTheme').value, dur: Number($('pDur').value), sec: $('pSec') ? Number($('pSec').value) : 0, go: go || 0 };
+}
+/** 결과 공개: 결과 페이지는 투표 원본을 읽지 못하므로, 필요한 것(작품·시간순 사건·마지막 순위)만 사진처럼 저장 → 저장한 data 를 돌려줌 */
+function publishWith(R, o) {
+  var c = C(), mode = o.mode === 'raw' ? 'raw' : 'score', top = Number(o.top) || 0, list = mode === 'raw' ? R.raw : R.score, win = mode === 'raw' ? R.rawWin : R.scoreWin;
+  var works = A.d.works || {}, showCls = !!o.cls, opts = {};
   // 부문 선거: 고른 부문의 후보·표만 공개(결과 페이지는 한 번에 한 부문)
-  var sec = $('pSec') ? Number($('pSec').value) : 0, secNm = sec ? c.secs[sec - 1] : '';
+  var sec = Number(o.sec) || 0, secNm = sec ? c.secs[sec - 1] : '';
   if (sec) {
     list = list.filter(function (r) { return r.sec === sec; });
     win = { works: win.works.filter(function (r) { return r.sec === sec; }), classes: [] };
   }
   Object.keys(works).forEach(function (id) {
     if (sec && secOf(works[id]) !== sec) return;
-    var w = works[id], o = { no: w.no, title: w.title };
-    if (showCls && w.cls) o.cls = w.cls;
-    if (w.yt) o.yt = w.yt; else if (w.img) o.img = w.img;
-    opts[id] = o;
+    var w = works[id], x = { no: w.no, title: w.title };
+    if (showCls && w.cls) x.cls = w.cls;
+    if (w.yt) x.yt = w.yt; else if (w.img) x.img = w.img;
+    opts[id] = x;
   });
   // 사건: [처음 표부터 지난 시간(초, 소수 1자리), 작품ID, 그 기준의 값]
   var evs = sec ? R.events.filter(function (e) { return opts[e[1]]; }) : R.events;
   var t0 = evs.length ? evs[0][0] : 0;
   // 일괄 입력(거수)은 반 단위 '투표함'으로 한꺼번에 열리므로 반 이름을 붙인다(개인 표에는 붙이지 않음 — 비밀 보장)
   var ev = evs.map(function (e) { var x = [Math.round((e[0] - t0) / 100) / 10, e[1], mode === 'raw' ? e[2] : e[3]]; if (e[5]) x.push(e[4]); return x; });
-  var rows = list.filter(function (r) { return !top || r.rank <= top; }).map(function (r) { var o = { id: r.id, no: r.no, title: r.title, score: fmt(r.score), rank: r.rank }; if (showCls && r.cls) o.cls = r.cls; return o; });
+  var rows = list.filter(function (r) { return !top || r.rank <= top; }).map(function (r) { var x = { id: r.id, no: r.no, title: r.title, score: fmt(r.score), rank: r.rank }; if (showCls && r.cls) x.cls = r.cls; return x; });
   var data = {
-    title: c.title + (secNm ? ' · ' + secNm : ''), type: c.type, mode: mode, showScore: $('pScore').checked, showCls: showCls,
+    title: c.title + (secNm ? ' · ' + secNm : ''), type: c.type, mode: mode, showScore: o.score !== false, showCls: showCls,
     prize: c.prize || '', question: c.type === 'survey' ? c.question : '',
-    theme: $('pTheme').value, dur: Number($('pDur').value),
+    theme: o.theme || 'run3d', dur: Number(o.dur) || 60,
     opts: opts, ev: ev, rows: rows, winners: showCls ? win.classes : [], winWorks: win.works.map(function (r) { return r.id; }),
     unit: mode === 'raw' || (c.type !== 'rank' && !c.useW && !c.self) ? '표' : '점',
-    go: go || null,
+    go: o.go || null,
     total: sec ? R.rows.filter(function (r) { return r.sec === sec; }).reduce(function (a, r) { return a + r.raw; }, 0) : R.totalVotes, t0: t0, at: FB.now()
   };
   if (!data.go) delete data.go;   // Firebase 는 null 필드를 안 받는 곳이 있어 아예 뺌
-  pubWrite(data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); toast(data.go ? '결과를 공개했어요! ' + goText(data.go) + '에 결과 링크를 연 모든 화면이 함께 시작해요.' : '결과를 공개했어요! 결과 페이지에서 [개표 시작]을 눌러 주세요.', 5000); },
-    function (e) { toast(failText('공개하지 못했어요', e), 6000); });
+  return pubWrite(data).then(function () { FB.update('plist/' + A.pid, { pub: data.at }).catch(function () {}); return data; });
+}
+/* ───────── ⏰ 자동 마감·개표 (2026-12-16) ─────────
+   선생님이 바빠서 [투표 닫기]·[결과 공개]를 누를 틈이 없을 때: 정한 시각(config.closeAt)이 되면
+   ① 보안 규칙이 서버 시각으로 새 표를 거절하고(누가 화면을 켜 두지 않아도) 학생 화면은 '닫힘'
+   ② 이 관리 화면이 열려 있는 기기가 3초 뒤 투표를 닫고, 예약할 때 고른 설정(config.auto)으로 결과를 공개 — 30초 뒤 모든 결과 화면이 함께 개표
+   결과 계산에는 투표 원본이 필요하고 원본은 관리자만 읽을 수 있어서, ②는 관리 화면이 켜져 있어야 한다(꺼져 있으면 다음에 열 때 바로). */
+var AUTO_LEAD = 30000;   // 마감 → 개표 시작까지(결과 링크를 연 화면들이 받아 둘 시간)
+function autoTick() {
+  var raw = A.d.config || {}; if (!raw.closeAt || !raw.auto || A.autoBusy || !A.pid) return;
+  if (FB.now() < raw.closeAt + 3000) return;   // 마감 직전에 보낸 표가 들어올 틈
+  A.autoBusy = true; var pid = A.pid, o = {};
+  try { o = JSON.parse(raw.auto) || {}; } catch (e) { o = {}; }
+  // 먼저 예약(auto)을 지워서 다른 관리 화면이 또 공개하지 않게 한다
+  FB.update('config', { open: false, auto: null, at: FB.now() }).then(function () {
+    if (A.pid !== pid) { A.autoBusy = false; return; }
+    var R = compute();
+    if (!R.totalVotes) { A.autoBusy = false; toast('⏰ 자동 마감했어요. 표가 하나도 없어서 결과는 공개하지 않았어요.', 6000); return; }
+    o.go = Math.max(raw.closeAt + AUTO_LEAD, FB.now() + 20000);
+    return publishWith(R, o).then(function (data) { A.autoBusy = false; toast('⏰ 투표를 마감하고 결과를 공개했어요. ' + goText(data.go) + '에 모든 결과 화면이 함께 개표를 시작해요.', 7000); });
+  }).catch(function (e) { A.autoBusy = false; toast(failText('⏰ 자동 개표를 하지 못했어요', e), 6000); });
+}
+function autoHtml(c) {
+  var raw = A.d.config || {};
+  if (c.secs.length) return '<div class="auto-box"><b>⏰ 자동 마감·개표</b> <span class="muted">부문 선거는 부문마다 공개해야 해서 자동 개표를 쓸 수 없어요.</span></div>';
+  if (raw.closeAt && raw.auto) {
+    var o = {}; try { o = JSON.parse(raw.auto) || {}; } catch (e) {}
+    var past = raw.closeAt <= FB.now();
+    return '<div class="auto-box on"><b>⏰ ' + goText(raw.closeAt) + ' 자동 마감 → ' + goText(raw.closeAt + AUTO_LEAD) + ' 개표 시작</b>' +
+      '<p class="hint">' + (past ? '마감 시각이 지났어요. 이 화면이 곧 결과를 공개해요.' : '그 시각이 되면 투표가 저절로 닫히고(그 뒤 표는 받지 않아요), 마감까지 들어온 표로 결과를 공개해요. 결과 링크를 연 모든 교실이 같이 시작해요.') +
+      ' 기준·연출: ' + (o.mode === 'raw' ? '단순 득표' : '설정 점수') + ' · ' + esc(o.theme || '') + ' · ' + (o.dur || 60) + '초</p>' +
+      '<p class="hint warn">⚠️ <b>이 관리 화면을(이 투표를 고른 채로) 그 시각에 켜 두세요</b> — 교실 컴퓨터 탭 하나면 돼요. 꺼져 있으면 투표는 닫히지만 결과는 다음에 이 화면을 열 때 공개돼요.</p>' +
+      '<div class="row"><button class="btn ghost sm" id="acOff">예약 취소</button></div></div>';
+  }
+  return '<div class="auto-box"><b>⏰ 자동 마감·개표</b> <label>마감 시각 <input type="time" id="acAt"></label> <button class="btn sm" id="acSet">예약하기</button>' +
+    '<p class="hint">바쁠 때: 정한 시각에 투표가 저절로 닫히고, 위에서 고른 기준·연출·개표 시간으로 ' + (AUTO_LEAD / 1000) + '초 뒤 모든 결과 화면이 함께 개표를 시작해요. (관리 화면을 켜 두어야 해요)</p></div>';
+}
+function autoBind() {
+  if ($('acSet')) $('acSet').onclick = function () {
+    var c = C(), v = $('acAt').value; if (!v) return toast('마감 시각을 넣어 주세요.');
+    if (!c.open) return toast('투표를 먼저 열어 주세요. 자동 마감은 열려 있는 투표를 닫아요.');
+    var m = v.split(':'), d = new Date(FB.now()); d.setHours(Number(m[0]), Number(m[1]), 0, 0);
+    if (d.getTime() < FB.now() + 60000) return toast('마감 시각은 지금보다 1분 이상 뒤로 정해 주세요(오늘 시각).');
+    var o = pubOpts(0); delete o.go; delete o.sec;
+    FB.update('config', { closeAt: d.getTime(), auto: JSON.stringify(o), at: FB.now() }).then(function () { toast('⏰ ' + goText(d.getTime()) + '에 투표가 저절로 닫히고 개표방송이 시작돼요. 이 화면을 켜 두세요.', 6000); },
+      function (e) { toast(failText('예약하지 못했어요', e), 6000); });
+  };
+  if ($('acOff')) $('acOff').onclick = function () {
+    if (!confirm('자동 마감·개표 예약을 취소할까요? (투표는 열린 그대로예요)')) return;
+    var raw = A.d.config || {}, up = { closeAt: null, auto: null, at: FB.now() };
+    if (raw.closeAt && raw.closeAt <= FB.now() && raw.open) up.open = true;
+    FB.update('config', up).then(function () { toast('예약을 취소했어요.'); });
+  };
 }
 function downloadCSV(R) {
   var c = C(), works = A.d.works || {};
@@ -1174,7 +1251,7 @@ function saveStaff() {
 /* ── 🛡️ 보안 규칙: 복사 + 콘솔 링크 + 최신인지 확인 ──
  * 규칙 파일에 _rv/RULES_VER 만 읽을 수 있게 해 두었다.
  * 읽기가 되면 = 지금 게시된 규칙이 이 버전 → ✅, 거절되면 = 예전 규칙 → ⚠️ 다시 게시 */
-var RULES_VER = 'r20261215a';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
+var RULES_VER = 'r20261216a';   // database.rules.json 의 _rv 와 같아야 함(규칙 바꿀 때 함께 올림)
 function RULES_URL() {
   var pid = (window.FB && FB.projectId) || '';
   return 'https://console.firebase.google.com/project/' + encodeURIComponent(pid) + '/database/' + encodeURIComponent(pid) + '-default-rtdb/rules';

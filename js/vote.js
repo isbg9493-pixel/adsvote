@@ -55,8 +55,16 @@ function boot() {
     if (V.pid) home(); else choose();
   };
 }
+/* ⏰ 자동 마감: 정한 시각이 되면 누가 데이터를 바꾸지 않아도 화면을 '닫힘'으로 (1초마다 확인) */
+setInterval(function () {
+  if (!V.pid || !V.config) return;
+  var o = C().open;
+  if (V._openWas === true && !o) refresh('config');
+  V._openWas = o;
+}, 1000);
 function openPids() {
-  return Object.keys(V.plist || {}).filter(function (k) { return V.plist[k].open || V.plist[k].pv; })   // 👀 미리 보기 공개도 목록에
+  var now = window.FB && FB.now ? FB.now() : Date.now();
+  return Object.keys(V.plist || {}).filter(function (k) { var l = V.plist[k]; return (l.open && !(l.ca && now >= l.ca)) || l.pv; })   // ⏰ 자동 마감 시각이 지난 투표는 빼고   // 👀 미리 보기 공개도 목록에
     .sort(function (a, b) { return (V.plist[a].o || 0) - (V.plist[b].o || 0) || (V.plist[a].open ? 0 : 1) - (V.plist[b].open ? 0 : 1); });
 }
 /** 투표 고르기: 주소에 정해진 투표 → 그것 / 열린 투표 하나 → 바로 / 여럿 → 카드 */
@@ -188,10 +196,11 @@ function home() {
   var c = C(); $('appTitle').textContent = c.title;
   var n = workIds().length, minN = c.pick + (c.type === 'survey' ? 0 : 0);
   var gids = groupIds();
-  var state = !c.open
-    ? '<div class="state closed">🔒 지금은 투표 시간이 아니에요. 선생님이 열어 주시면 할 수 있어요.</div>'
+  var ct = function (ms) { var d = new Date(ms); return (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes()); };
+  var state = c.ended ? '<div class="state closed">⏰ 투표가 끝났어요. 곧 개표방송이 시작돼요!</div>'
+    : !c.open ? '<div class="state closed">🔒 지금은 투표 시간이 아니에요. 선생님이 열어 주시면 할 수 있어요.</div>'
     : n < Math.max(2, minN) ? '<div class="state closed">🎬 준비하고 있어요.</div>'
-      : '<div class="state open">🟢 투표 중 · ' + c.T.opt + ' ' + n + '개</div>';
+      : '<div class="state open">🟢 투표 중 · ' + c.T.opt + ' ' + n + '개' + (c.closeAt ? ' · ⏰ ' + ct(c.closeAt) + '까지' : '') + '</div>';
   var dis = (!c.open || n < Math.max(2, minN)) ? ' disabled' : '';
   var last = store('av_last');   // 반 아이패드: 마지막으로 고른 반으로 바로 가기
   var lastOk = !c.stuPin && last && V.classes[last] && V.classes[last].mode === 'ind' && !dis;

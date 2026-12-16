@@ -94,6 +94,9 @@
         },
         "ar": {
           ".validate": "newData.isBoolean()"
+        },
+        "ca": {
+          ".validate": "newData.isNumber()"
         }
       }
     },
@@ -110,6 +113,12 @@
           },
           "open": {
             ".validate": "newData.isBoolean()"
+          },
+          "closeAt": {
+            ".validate": "newData.isNumber()"
+          },
+          "auto": {
+            ".validate": "newData.isString() && newData.val().length <= 400"
           },
           "at": {
             ".validate": "newData.isNumber()"
@@ -235,7 +244,7 @@
           ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
           "$cls": {
             "$num": {
-              ".write": "auth != null && root.child('polls/' + $p + '/config/open').val() === true && !data.exists() && newData.exists() && root.child('polls/' + $p + '/cmode/' + $cls).val() === 'ind' && root.child('classes/' + $cls + '/nums/' + $num).exists()",
+              ".write": "auth != null && root.child('polls/' + $p + '/config/open').val() === true && !data.exists() && newData.exists() && root.child('polls/' + $p + '/cmode/' + $cls).val() === 'ind' && root.child('classes/' + $cls + '/nums/' + $num).exists() && (!root.child('polls/' + $p + '/config/closeAt').exists() || now < root.child('polls/' + $p + '/config/closeAt').val())",
               ".validate": "newData.hasChildren(['p1', 'at']) && ((root.child('polls/' + $p + '/config/pick').val() >= 1) === newData.child('p1').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 2) === newData.child('p2').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 3) === newData.child('p3').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 4) === newData.child('p4').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 5) === newData.child('p5').exists()) && (!newData.child('p2').exists() || newData.child('p1').val() !== newData.child('p2').val()) && (!newData.child('p3').exists() || newData.child('p1').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p1').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p1').val() !== newData.child('p5').val()) && (!newData.child('p3').exists() || newData.child('p2').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p2').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p2').val() !== newData.child('p5').val()) && (!newData.child('p4').exists() || newData.child('p3').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p3').val() !== newData.child('p5').val()) && (!newData.child('p5').exists() || newData.child('p4').val() !== newData.child('p5').val()) && (root.child('polls/' + $p + '/config/stuPin').val() !== true || (newData.child('k').isString() && root.child('polls/' + $p + '/pins/' + newData.child('k').val()).val() === $cls + '/' + $num))",
               "k": {
                 ".validate": "newData.isString() && newData.val().matches(/^[0-9]{6}$/)"
@@ -278,7 +287,7 @@
           ".read": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
           ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
           "$sid": {
-            ".write": "auth != null && root.child('polls/' + $p + '/config/open').val() === true && !data.exists() && newData.exists() && root.child('staff/' + $sid).exists()",
+            ".write": "auth != null && root.child('polls/' + $p + '/config/open').val() === true && !data.exists() && newData.exists() && root.child('staff/' + $sid).exists() && (!root.child('polls/' + $p + '/config/closeAt').exists() || now < root.child('polls/' + $p + '/config/closeAt').val())",
             ".validate": "newData.hasChildren(['p1', 'at', 'k']) && ((root.child('polls/' + $p + '/config/pick').val() >= 1) === newData.child('p1').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 2) === newData.child('p2').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 3) === newData.child('p3').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 4) === newData.child('p4').exists()) && ((root.child('polls/' + $p + '/config/pick').val() >= 5) === newData.child('p5').exists()) && (!newData.child('p2').exists() || newData.child('p1').val() !== newData.child('p2').val()) && (!newData.child('p3').exists() || newData.child('p1').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p1').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p1').val() !== newData.child('p5').val()) && (!newData.child('p3').exists() || newData.child('p2').val() !== newData.child('p3').val()) && (!newData.child('p4').exists() || newData.child('p2').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p2').val() !== newData.child('p5').val()) && (!newData.child('p4').exists() || newData.child('p3').val() !== newData.child('p4').val()) && (!newData.child('p5').exists() || newData.child('p3').val() !== newData.child('p5').val()) && (!newData.child('p5').exists() || newData.child('p4').val() !== newData.child('p5').val()) && root.child('secret/staff').exists() && newData.child('k').val() === root.child('secret/staff').val()",
             "k": {
               ".validate": "newData.isString()"
@@ -318,7 +327,7 @@
           ".read": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
           ".write": "auth != null && root.child('secret/pin').exists() && root.child('hosts/' + auth.uid).val() === root.child('secret/pin').val()",
           "$cls": {
-            ".write": "auth != null && root.child('polls/' + $p + '/config/open').val() === true && !data.exists() && newData.exists() && root.child('polls/' + $p + '/cmode/' + $cls).val() === 'tally'",
+            ".write": "auth != null && root.child('polls/' + $p + '/config/open').val() === true && !data.exists() && newData.exists() && root.child('polls/' + $p + '/cmode/' + $cls).val() === 'tally' && (!root.child('polls/' + $p + '/config/closeAt').exists() || now < root.child('polls/' + $p + '/config/closeAt').val())",
             ".validate": "newData.hasChildren(['counts', 'at', 'k']) && root.child('secret/staff').exists() && newData.child('k').val() === root.child('secret/staff').val()",
             "counts": {
               "$w": {
@@ -422,7 +431,7 @@
     },
     "_rv": {
       "$v": {
-        ".read": "$v === 'r20261215a'",
+        ".read": "$v === 'r20261216a'",
         ".write": false
       }
     }
