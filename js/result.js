@@ -244,11 +244,11 @@ function idle() {
     '<div class="dur-pick">개표 시간 ' + [30, 60, 90, 120].map(function (s) {
       return '<button class="du' + (RS.dur === s ? ' on' : '') + '" data-du="' + s + '">' + (s < 60 ? s + '초' : (s / 60) + '분') + '</button>';
     }).join('') + '</div>' +
-    '<button class="btn yellow big" id="go">▶ 개표 시작</button><button class="btn ghost sm skip" id="skip">결과만 바로 보기</button>' + demoBtns + '</section>';
+    '<button class="btn yellow big" id="go">▶ 개표 시작</button>' + (seenRes() ? '<button class="btn ghost sm skip" id="skip">결과만 바로 보기</button>' : '') + demoBtns + '</section>';
   main().querySelectorAll('[data-th]').forEach(function (b) { b.onclick = function () { RS.theme = b.dataset.th; idle(); }; });
   main().querySelectorAll('[data-du]').forEach(function (b) { b.onclick = function () { RS.dur = Number(b.dataset.du); idle(); }; });
   $('go').onclick = function () { begin(th); };
-  $('skip').onclick = function () { RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; finale(); };
+  if ($('skip')) $('skip').onclick = function () { RS.use3d = !!THEMES[th].kind && !!S3(); RS.kind = THEMES[th].kind || 'run'; finale(); };
   bindDemo();
 }
 /* ───────── ⏰ 자동 마감·개표 기다리기 (2026-12-16) ─────────
@@ -393,7 +393,7 @@ function race(th, P, late) {
           '<div class="ln-val"><b class="v"></b><small class="p"></small></div></div>';
       }).join('') + '</div>') +
     '<div class="ticker" id="ticker"></div>' +
-    (RS.sync ? '' : '<div class="lv-ctl"><button class="btn ghost sm" id="pause">⏸ 잠깐 멈춤</button><button class="btn ghost sm" id="fast">⏩ 결과로</button></div>') + '</section>';
+    (RS.sync ? '' : '<div class="lv-ctl"><button class="btn ghost sm" id="pause">⏸ 잠깐 멈춤</button>' + (seenRes() ? '<button class="btn ghost sm" id="fast">⏩ 결과로</button>' : '') + '</div>') + '</section>';
 
   var laneEl = {}; main().querySelectorAll('.lane').forEach(function (el) { laneEl[el.dataset.id] = el; });
   if (is3d) topFrom('.lv-prog');
@@ -501,9 +501,14 @@ function race(th, P, late) {
 }
 
 /* ───────── 마지막: 1위 + 순위표 (3D 는 시상대) ───────── */
+/* ⏩ 결과로·결과만 바로 보기는 이 화면에서 결과를 한 번 끝까지 본 뒤(다시 볼 때)에만 낸다(2026-12-17) —
+   처음 보는 개표를 누가 눌러서 건너뛰지 않게. 공개마다(at) 이 기기에 기억, 샘플은 늘 보임 */
+function seenKey() { var r = RS.res || {}; return 'av_seen_' + (RS.pid || '') + '_' + (r.at || 0); }
+function seenRes() { if (RS.demo) return true; try { return localStorage.getItem(seenKey()) === '1'; } catch (e) { return false; } }
 function finale() {
   var r = RS.res; if (!r) return;
   RS.fin = true;
+  if (!RS.demo) { try { localStorage.setItem(seenKey(), '1'); } catch (e) {} }
   var rows = r.rows || [], tops = rows.filter(function (x) { return x.rank === 1; });
   var wins = (r.winners || []).map(clsName);
   var head = r.type === 'elect' ? (tops.length > 1 ? '공동 1위' : '🎉 당선') : r.type === 'survey' ? '가장 많이 고른 답' : wins.length ? (wins.length > 1 ? '공동 1위 학급' : '최고 작품 수상 학급') : (tops.length > 1 ? '공동 1위' : '1위');
