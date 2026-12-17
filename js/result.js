@@ -134,11 +134,16 @@ function otherBtns() {
   var ids = Object.keys(RS.plist || {}).filter(function (k) { return RS.plist[k].pub && k !== RS.pid; });
   if (!ids.length || RS.demo) return '';
   var btn = function (k) { return '<button class="du" data-pp="' + k + '">' + esc((RS.plist[k].ico || '') + ' ' + RS.plist[k].t) + '</button>'; };
-  var live = ids.filter(function (k) { return !RS.plist[k].ar; }), arch = ids.filter(function (k) { return RS.plist[k].ar; });
-  arch.sort(function (a, b) { return RS.plist[b].pub - RS.plist[a].pub; });
-  return (live.length ? '<div class="demo-pick">🗂️ 다른 투표 결과 ' + live.map(btn).join('') + '</div>' : '') +
-    (arch.length ? '<details class="demo-pick arch"><summary>📦 지난 투표 결과 ' + arch.length + '개</summary>' + arch.map(btn).join('') + '</details>' : '');
+  var live = ids.filter(function (k) { return !RS.plist[k].ar; });   // 📦 보관한 투표는 여기에 내지 않는다(2026-12-17 — 주소 ?p= 로는 열림)
+  return live.length ? '<div class="demo-pick">🗂️ 다른 투표 결과 ' + live.map(btn).join('') + '</div>' : '';
 }
+/** 🧪 샘플 미리보기 단추 줄 — 기다리는 화면(공개 전·자동 마감)에도 낸다. 샘플 중엔 늘 돌아가는 단추 */
+function demoRow() {
+  return '<div class="demo-pick">🧪 개표방송 미리보기(샘플) ' + Object.keys(DEMOS).map(function (k) {
+    return '<button class="du' + (RS.demo === k ? ' on' : '') + '" data-demo="' + k + '">' + DEMOS[k].name + '</button>';
+  }).join('') + '</div>' + (RS.demo ? '<div class="demo-pick"><button class="du back" id="demoOff">' + backLabel() + '</button></div>' : '');
+}
+function backLabel() { return RS.real && RS.real.opts ? '↩ 실제 결과로' : '↩ 기다리는 화면으로'; }
 function setRes(v) {
   RS.res = v;
   if (v) { RS.theme = normTheme(RS.theme || v.theme); RS.dur = RS.dur || v.dur || 60; }
@@ -204,9 +209,7 @@ function idle() {
   var r = RS.res; clearInterval(RS.awT);
   var lp = (RS.plist || {})[RS.pid] || {};
   if (!RS.demo && lp.ca && (!r || (r.at || 0) < lp.ca)) return autoWait(lp.ca);   // ⏰ 자동 마감·개표를 기다리는 중
-  var demoBtns = '<div class="demo-pick">🧪 샘플로 미리보기 ' + Object.keys(DEMOS).map(function (k) {
-    return '<button class="du' + (RS.demo === k ? ' on' : '') + '" data-demo="' + k + '">' + DEMOS[k].name + '</button>';
-  }).join('') + (RS.demo && RS.real ? '<button class="du" id="demoOff">↩ 실제 결과로</button>' : '') + '</div>' +
+  var demoBtns = demoRow() +
     (RS.demo ? '<div class="demo-pick">⏰ 함께 시작 시험 <button class="du" data-gt="15">15초 뒤</button><button class="du" data-gt="60">1분 뒤</button></div>' : '') + otherBtns();
   if (!r || !r.opts) {
     main().innerHTML = '<section class="wait fadein"><div class="w-ico">🗳️</div><h1>결과 발표를 기다리고 있어요</h1><p>투표가 끝나면 이 화면에 개표방송이 나와요.</p>' + demoBtns + '</section>';
@@ -240,7 +243,7 @@ function autoWait(ca) {
   var d = new Date(ca), when = (d.getHours() < 12 ? '오전 ' : '오후 ') + ((d.getHours() + 11) % 12 + 1) + ':' + pad2(d.getMinutes());
   var title = ((RS.plist || {})[RS.pid] || {}).t || '';
   main().innerHTML = '<section class="wait fadein go-wait"><p class="r-tag">' + esc(title) + '</p><h1>📺 개표방송</h1>' +
-    '<p class="go-when" id="awWhen"></p><div class="go-left" id="awLeft"></div><p class="muted small" id="awNote"></p>' + otherBtns() + '</section>';
+    '<p class="go-when" id="awWhen"></p><div class="go-left" id="awLeft"></div><p class="muted small" id="awNote"></p>' + demoRow() + otherBtns() + '</section>';
   bindDemo();
   function tick() {
     if (!$('awLeft')) return clearInterval(RS.awT);
@@ -501,7 +504,7 @@ function finale() {
     main().innerHTML = '<section class="rb r3d">' +
       '<div class="winner slim pop"><span class="trophy">🏆</span><div><small>' + esc(head) + '</small><h1>' + esc(big || '-') + '</h1>' + sub +
       (r.prize ? '<p class="snack">' + esc(r.prize) + '</p>' : '') + '</div></div>' +
-      '<div class="center-row2 bottom"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button></div></section>';
+      '<div class="center-row2 bottom"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button>' + (RS.demo ? '<button class="btn ghost sm skip" id="demoOff">' + backLabel() + '</button>' : '') + '</div></section>';
   } else {
     document.body.className = 'rbody';
     if (S3()) S3().show(false);
@@ -513,8 +516,9 @@ function finale() {
         return '<div class="it fadein"><span class="rk">' + x.rank + '위</span><span class="t"><b>' + esc(optName(x)) + '</b> ' + esc(x.title) + '</span><span class="c">' + (x.cls ? esc(clsName(x.cls)) : '') + '</span>' +
           (r.showScore ? '<span class="s">' + valTxt(x.score) + '</span>' : '') + '</div>';
       }).join('') + '</div>' +
-      '<div class="center-row2"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button></div></section>';
+      '<div class="center-row2"><button class="btn ghost sm skip" id="again">↺ 개표방송 다시 보기</button>' + (RS.demo ? '<button class="btn ghost sm skip" id="demoOff">' + backLabel() + '</button>' : '') + '</div></section>';
   }
+  if ($('demoOff')) $('demoOff').onclick = endDemo;
   $('again').onclick = function () { if (RS.res && RS.res.go) RS.solo = true; stop(); idle(); };   // 함께 본 뒤 다시 보기는 이 교실 혼자(정한 시각과 상관없이)
   if (use3d) topFrom('.winner.slim');
   fx();

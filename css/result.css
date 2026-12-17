@@ -177,5 +177,3 @@ body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
 .go-left{font-size:clamp(90px,16vw,220px);font-weight:900;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums;margin:6px 0 10px}
 
 /* 📦 지난 투표 결과 (보관함) */
-details.demo-pick.arch summary{cursor:pointer;opacity:.85}
-details.demo-pick.arch[open] summary{margin-bottom:6px}

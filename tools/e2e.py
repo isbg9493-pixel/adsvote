@@ -119,15 +119,23 @@ async def main():
         await a.close()
 
         print('④-0 공개 전 결과 화면(가볍게): 불러오는 중에 멈추지 않음')
-        db = base_db(); snap0 = {'db': db}
-        r = await page(br, 'result.html?p=p1', errs, snap0); await r.wait_for_timeout(1500)
+        db = base_db()
+        r = await page(br, 'result.html?p=p1', errs, db); await r.wait_for_timeout(1500)
         t = await r.inner_text('body')
         check('공개 전: "기다리고 있어요" 화면', '불러오는 중' not in t and '기다리고' in t, t[:120])
         await r.close()
-        db = base_db(); db['plist']['p1']['ca'] = int(time.time() * 1000) + 600000; snap0 = {'db': db}
-        r = await page(br, 'result.html?p=p1', errs, snap0); await r.wait_for_timeout(1500)
+        db = base_db(); db['plist']['p1']['ca'] = int(time.time() * 1000) + 600000; db['plist']['p9'] = {'t': '옛 투표', 'o': 9, 'pub': 5, 'ar': True}
+        r = await page(br, 'result.html?p=p1', errs, db); await r.wait_for_timeout(1500)
         t = await r.inner_text('body')
-        check('자동 마감 예약 중: 마감까지 기다리는 화면', '불러오는 중' not in t, t[:160])
+        check('자동 마감 예약 중: 마감까지 기다리는 화면', await r.locator('#awLeft').count() == 1 and '지난 투표 결과' not in t, t[:160])
+        check('기다리는 화면에 샘플 미리보기 단추', await r.locator('[data-demo]').count() >= 2)
+        await r.click('[data-demo="pick"]'); await r.wait_for_timeout(500)
+        check('샘플 화면 + 돌아가기 단추', await r.locator('#go').count() == 1 and '기다리는 화면으로' in await r.inner_text('#demoOff'))
+        await r.click('#skip'); await r.wait_for_timeout(1500)
+        check('샘플 결과 화면에도 돌아가기', await r.locator('#demoOff').count() == 1)
+        await r.click('#demoOff'); await r.wait_for_timeout(500)
+        t = await r.inner_text('body')
+        check('돌아가면 다시 마감 기다리는 화면', await r.locator('#awLeft').count() == 1 and '지난 투표 결과' not in t, await r.inner_text('main, #main, body > *:last-child'))
         await r.close()
         print('④ 결과 화면: 🔌 가볍게(REST) — 붙어 있지 않고 몇 초마다 물어봄')
         snap['polls']['p1']['public']['result']['go'] = int(time.time() * 1000) + 9000
