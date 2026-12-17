@@ -136,6 +136,9 @@ async def main():
         await r.click('#demoOff'); await r.wait_for_timeout(500)
         t = await r.inner_text('body')
         check('돌아가면 다시 마감 기다리는 화면', await r.locator('#awLeft').count() == 1 and '지난 투표 결과' not in t, await r.inner_text('main, #main, body > *:last-child'))
+        await r.click('[data-demo="elect"]'); await r.wait_for_timeout(400)
+        await r.evaluate("RS.plist[RS.pid].ca = FB.now() + 30000"); await r.wait_for_timeout(1500)
+        check('샘플 중이어도 마감 1분 전이면 저절로 기다리는 화면', await r.locator('#awLeft').count() == 1 and await r.evaluate('!RS.demo'))
         await r.close()
         print('④ 결과 화면: 🔌 가볍게(REST) — 붙어 있지 않고 몇 초마다 물어봄')
         snap['polls']['p1']['public']['result']['go'] = int(time.time() * 1000) + 9000

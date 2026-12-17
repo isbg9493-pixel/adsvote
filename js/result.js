@@ -75,7 +75,7 @@ function watch(pid) {
   var onRes = function (v) {
     if (RS.pid !== pid) return;
     RS.real = v || null; RS.sealing = false;   // 공개가 바뀌면 잠금 받기도 처음부터
-    if (RS.demo) return;                       // 샘플을 보는 중이면 그대로 둔다
+    if (RS.demo) { demoGuard(); return; }      // 샘플을 보는 중이면 그대로 둔다(단, 진짜 개표가 곧이면 demoGuard 가 돌려보냄)
     stop(); RS.solo = false; RS.goTheme = ''; setRes(RS.real); idle();
   };
   RS.lite = !!(window.FB && FB.lite);
@@ -202,6 +202,17 @@ function makeDemo(kind) {
     t0: new Date(2026, 11, 15, 8, 40).getTime(), at: Date.now(), demo: kind };
 }
 function startDemo(kind) { stop(); RS.solo = false; RS.goTheme = ''; RS.demo = kind; setRes(makeDemo(kind)); idle(); }
+/** 🧪 샘플을 보다가 진짜 개표를 놓치지 않게(2026-12-17): 자동 마감 1분 전부터, 또는 ⏰ 함께 시작이 걸린 진짜 결과가 아직 안 끝났으면
+    샘플을 끝내고 기다리는 화면으로 저절로 돌아간다. 1초마다 + 공개가 올 때 확인 */
+function demoGuard() {
+  if (!RS.demo) return;
+  var lp = (RS.plist || {})[RS.pid] || {}, r = RS.real, now = nowMs();
+  var autoSoon = lp.ca && (!r || (r.at || 0) < lp.ca) && lp.ca - now < 60000;
+  var goLive = r && r.go && now < r.go + (r.dur || 60) * 1000;
+  if (!autoSoon && !goLive) return;
+  endDemo(); toast('진짜 개표방송이 곧 시작돼요 — 샘플을 끝냈어요');
+}
+setInterval(demoGuard, 1000);
 function endDemo() { stop(); RS.demo = ''; setRes(RS.real); idle(); }
 
 /* ───────── 처음 화면 ───────── */
