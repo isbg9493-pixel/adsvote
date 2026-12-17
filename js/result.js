@@ -82,7 +82,7 @@ function watch(pid) {
   if (!RS.lite) { RS.off = FB.on('public/result', onRes, function () { if (!RS.demo) idle(); }); return; }
   /* 가볍게: 결과는 한 번만 받고(그림이 들어 있어 클 수 있다), 그 뒤엔 plist.pub 이 바뀔 때와
      함께 시작 시각(go, 작은 값)이 달라졌을 때만 다시 받는다 */
-  RS.onRes = onRes; pull(pid);
+  RS.onRes = onRes; RS.first = true; pull(pid);   // first: 처음 받은 것은 비어 있어도 화면을 그린다(공개 전·자동 마감 기다림 화면)
   var goOff = FB.sub('public/result/go', function (g) {
     if (RS.pid !== pid || RS.pulling) return;
     if ((g || 0) !== ((RS.real && RS.real.go) || 0)) pull(pid);
@@ -97,7 +97,8 @@ function pull(pid) {
   FB.get('public/result').then(function (v) {
     RS.pulling = ''; if (RS.pid !== pid || !RS.onRes) return;
     RS.pubSeen = seen;
-    if (JSON.stringify(v || null) === JSON.stringify(stripGot(RS.real))) return;   // 달라진 게 없으면 화면을 건드리지 않는다
+    var first = RS.first; RS.first = false;
+    if (!first && JSON.stringify(v || null) === JSON.stringify(stripGot(RS.real))) return;   // 달라진 게 없으면 화면을 건드리지 않는다
     RS.onRes(v);
   }, function () {
     RS.pulling = ''; if (RS.pid !== pid) return;
