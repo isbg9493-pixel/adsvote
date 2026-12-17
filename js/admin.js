@@ -610,7 +610,7 @@ function autoHtml(c) {
     var past = raw.closeAt <= FB.now();
     return '<div class="auto-box on"><b>⏰ ' + goText(raw.closeAt) + ' 자동 마감 → ' + goText(raw.closeAt + AUTO_LEAD) + ' 개표 시작</b>' +
       '<p class="hint">' + (past ? '마감 시각이 지났어요. 이 화면이 곧 결과를 공개해요.' : '그 시각이 되면 투표가 저절로 닫히고(그 뒤 표는 받지 않아요), 마감까지 들어온 표로 결과를 공개해요. 결과 링크를 연 모든 교실이 같이 시작해요.') +
-      ' 기준·연출: ' + (o.mode === 'raw' ? '단순 득표' : '설정 점수') + ' · ' + esc(o.theme || '') + ' · ' + (o.dur || 60) + '초</p>' +
+      '</p><p class="hint"><b>예약할 때 고른 설정</b>(아래 고르는 칸을 바꿔도 예약은 그대로 — 바꾸려면 예약 취소 뒤 다시): ' + (o.mode === 'raw' ? '단순 득표' : '설정 점수') + ' · 연출 ' + esc(o.theme || '') + ' · 개표 ' + (o.dur || 60) + '초 · 순위표 <b>' + (Number(o.top) ? o.top + '위까지' : '전체') + '</b> · 점수 ' + (o.score ? '보임' : '숨김') + ' · 반 이름 ' + (o.cls ? '보임' : '숨김') + '</p>' +
       '<p class="hint warn">⚠️ <b>이 관리 화면을(이 투표를 고른 채로) 그 시각에 켜 두세요</b> — 교실 컴퓨터 탭 하나면 돼요. 꺼져 있으면 투표는 닫히지만 결과는 다음에 이 화면을 열 때 공개돼요.</p>' +
       '<div class="row"><button class="btn ghost sm" id="acOff">예약 취소</button></div></div>';
   }
