@@ -177,3 +177,15 @@ body.s3d-tight .s3-tag.mid i{font-size:clamp(15px,1.5vw,28px)}
 .go-left{font-size:clamp(90px,16vw,220px);font-weight:900;line-height:1;color:var(--yellow);font-variant-numeric:tabular-nums;margin:6px 0 10px}
 
 /* 📦 지난 투표 결과 (보관함) */
+
+/* 📋 3D 결과 화면 오른쪽 순위표(2026-12-17) — 시상대에 못 선 작품도 등수·점수를 본다 */
+.r3-side{position:fixed;right:1.4vw;top:27vh;bottom:9vh;width:min(330px,25vw);display:flex;flex-direction:column;background:rgba(11,20,64,.78);border:2px solid rgba(255,255,255,.22);border-radius:18px;padding:10px 10px 8px;text-align:left;z-index:6;backdrop-filter:blur(4px)}
+.r3-side h3{margin:0 0 6px 6px;font-family:var(--display);font-weight:400;font-size:clamp(16px,1.5vw,22px);color:#ffd451}
+.r3-side ol{list-style:none;margin:0;padding:0;overflow-y:auto;flex:1;-webkit-overflow-scrolling:touch}
+.r3-side li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:10px;font-size:clamp(13px,1.15vw,17px);line-height:1.25}
+.r3-side li:nth-child(odd){background:rgba(255,255,255,.06)}
+.r3-side li.m1{background:rgba(255,212,81,.22)}
+.r3-side .rk{flex:none;width:1.9em;text-align:center;font-weight:800;opacity:.9}
+.r3-side .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r3-side .s{flex:none;font-weight:800;color:#ffd451;font-variant-numeric:tabular-nums}
+@media (max-width:820px){.r3-side{position:static;width:auto;margin:10px 12px 0;max-height:32vh}}

@@ -331,7 +331,7 @@ Stage3D.race = function (values, max, tags, lead, live, plates) {
   });
 };
 /** 시상대: top = [{i, r, html}] (1~3등), rest = [{i, html}]. 3등 → 2등 → 1등 차례로 단이 솟는다 */
-Stage3D.podium = function (top, rest) {
+Stage3D.podium = function (top, rest, sx) {   // sx: 무대를 옆으로 미는 화면 비율(오른쪽 순위표 자리만큼 왼쪽으로 = 음수)
   if (!S.n) return;
   S.mode = 'podium';
   if (S.trackG) S.trackG.visible = false;   // 시상대는 잔디 위에 — 경기장(물·아치)이 단을 가리지 않게
@@ -350,7 +350,7 @@ Stage3D.podium = function (top, rest) {
     setTag(c, x.html, 'sm');
   });
   const wide = (rest.length > 6 ? 1.38 : rest.length > 2 ? 1.08 : 1) * Math.max(1, 1.78 / camera.aspect);
-  setCam([0, 3.2, 13.4 * wide * (rest.length > 6 ? 1.1 : 1.04)], [0, 1.9, 0], [0, 0.19]);   // 위쪽 1위 띠(약 27%) 자리만큼 무대를 아래로
+  setCam([0, 3.2, 13.4 * wide * (rest.length > 6 ? 1.1 : 1.04) * (sx ? 1.12 : 1)], [0, 1.9, 0], [sx || 0, 0.19]);   // 위쪽 1위 띠(약 27%) 자리만큼 무대를 아래로
 };
 
 /* ---------- 매 프레임 ---------- */
