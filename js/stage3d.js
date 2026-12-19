@@ -16,9 +16,11 @@
 /* three.js 0.170: 저장소 안 파일(vendor/)을 먼저 — 학교망이 외부 주소를 막아도 3D 가 켜지게(2026-12-16). 못 읽으면 예전처럼 CDN */
 const CDN = [new URL('../vendor/three.module.min.js', import.meta.url).href, 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js', 'https://unpkg.com/three@0.170.0/build/three.module.js'];
 const Stage3D = (window.Stage3D = { on: false });
+/* Stage3D._S = 내부 상태(시험에서 위치·속도를 읽으려고) — S 선언 뒤에 붙임 */
 let THREE, renderer, scene, camera, clock, tagLayer, GRAD, G = {};
 const S = { key: '', visible: false, n: 0, names: [], chars: [], mode: '', steps: [], trackG: null, laneW: 1.6,
   cam: { p: [0, 4, 16], l: [0, 2, 0], tp: [0, 4, 16], tl: [0, 2, 0] }, shift: [0, 0], tshift: [0, 0], t: 0, final: null };
+Stage3D._S = S;
 /* 개표 경기장은 옆에서 본다: 왼쪽(START_X) 출발 → 오른쪽(FINISH_X) 도착. 레인은 앞뒤(z)로 쌓임 — 1번 레인이 맨 뒤(화면 위) */
 const START_X = -15, FINISH_X = 15;   // 트랙 길이 30 (짧으면 어색해서 길게)
 const BACK_Z = -9;                     // 쉬는 화면에서 캐릭터가 물러나 서는 곳
@@ -324,7 +326,7 @@ Stage3D.race = function (values, max, tags, lead, live, plates, ranks) {   // ra
     else if (S.theme === 'car') c.anim = live ? 'drive' : (isLead ? 'driveCheer' : 'drive');
     else c.anim = live ? 'run' : (isLead ? 'cheer' : 'jog');   // 개표가 끝나도 가만히 있지 않고 제자리 뛰기
     gear(c, true); c.tdim = 0; c.tyaw = Math.PI / 2; c.tagOn = true;   // 오른쪽(도착)을 보고 달림
-    c.speed = live ? 0.85 + (v > (c.lastV || 0) ? 0.5 : 0) : 1; c.lastV = v;
+    if (live && v > (c.lastV || 0)) c.mom = Math.min(1.5, (c.mom || 0) + 0.5); c.lastV = v;   // 표가 들어오면 기세(빨라짐)
     c.crown.visible = isLead; setFace(c, isLead ? 'happy' : 'normal');
     setTag(c, tags[i] || '', (isLead ? 'lead ' : '') + 'rc');
     const ph = plates ? (plates[i] || '') : '';
@@ -381,13 +383,13 @@ function pose(c, t, dt) {
   let a = c.anim; if (moving && S.mode !== 'race' && S.mode !== 'ready' && S.mode !== 'rank') a = 'run';
   let bob = 0, lean = 0, aL = 0, aR = 0, zL = -0.14, zR = 0.14, lL = 0, lR = 0, hx = 0, hz = 0, sq = 1;
   const ph = c.ph, s = Math.sin, ab = Math.abs;
-  if (a === 'run') { const w = t * (S.mode === 'race' ? 13 * c.speed : 12) + ph; lL = s(w) * 0.95; lR = -lL; aL = -lL * 0.9; aR = lL * 0.9; bob = ab(Math.cos(w)) * 0.08; lean = 0.2; }
+  if (a === 'run') { const w = S.mode === 'race' ? c.lp * 13 + ph : t * 12 + ph; lL = s(w) * 0.95; lR = -lL; aL = -lL * 0.9; aR = lL * 0.9; bob = ab(Math.cos(w)) * 0.08; lean = 0.2; }
   else if (a === 'cheer') { const w = t * 6.5 + ph, j = Math.max(0, s(w)); bob = j * 0.42; aL = aR = -2.75 + s(w * 2) * 0.18; zL = -0.3; zR = 0.3; lL = j > 0.15 ? 0.3 : 0; lR = -lL; hx = -0.12; sq = 1 + (j < 0.08 ? -0.06 : 0.03); }
   else if (a === 'wave') { bob = ab(s(t * 2.6 + ph)) * 0.04; zR = 2.45 + s(t * 9 + ph) * 0.32; aL = s(t * 1.6 + ph) * 0.08; hz = s(t * 2 + ph) * 0.07; }
   else if (a === 'clap') { const w = t * 9 + ph, k = s(w) * 0.5 + 0.5; aL = aR = -1.3; zL = 0.05 + k * 0.42; zR = -zL; bob = ab(s(w / 2)) * 0.03; }
   else if (a === 'sleep') { hx = 0.3 + s(t * 1.1 + ph) * 0.03; hz = 0.1; sq = 0.96; }
   else if (a === 'swim') {   // 자유형: 몸을 앞으로 눕히고 팔을 크게 돌리고 발장구, 고개는 앞(카메라 쪽)
-    const w = t * 7 * c.speed + ph; lean = 1.22; bob = 0.06 + s(w * 2) * 0.03; aL = -(w % 6.283); aR = -((w + Math.PI) % 6.283); zL = -0.25; zR = 0.25; lL = s(w * 3) * 0.35; lR = -lL; hx = -1.05; hz = s(w) * 0.12;
+    const w = c.lp * 7 + ph; lean = 1.22; bob = 0.06 + s(w * 2) * 0.03; aL = -(w % 6.283); aR = -((w + Math.PI) % 6.283); zL = -0.25; zR = 0.25; lL = s(w * 3) * 0.35; lR = -lL; hx = -1.05; hz = s(w) * 0.12;
   }
   else if (a === 'tread' || a === 'treadCheer') {   // 물에 서서 둥둥(1위는 두 팔 번쩍)
     const w = t * 3 + ph; bob = -0.62 + s(w) * 0.05; if (a === 'treadCheer') { aL = aR = -2.8 + s(w * 3) * 0.15; zL = -0.3; zR = 0.3; } else { aL = s(w) * 0.4; aR = -aL; zL = -0.9; zR = 0.9; }
@@ -407,6 +409,20 @@ function pose(c, t, dt) {
   if (c.face === 'normal') c.eyes.scale.y = ((t * 0.27 + ph) % 1) < 0.035 ? 0.12 : 1;
   c.shadow.scale.setScalar(Math.max(0.55, 1 - bob * 0.9));
 }
+/* 🏃 멈추지 않는 달리기(2026-12-20, 이어달리기·와글와글·개표 공용 — 세 곳 같은 코드):
+   점수 자리(T)보다 뒤면 전력 질주, 앞이면 cap 안에서 조금씩 앞으로(앞설수록 느려져 cap 을 넘지 않음 → 다음 점수 자리를 넘보지 않음).
+   점수가 오를 때마다 c.mom(기세)이 붙어 한동안 더 빨리 달린다. 점수 자리가 뒤로 가면(피버·상대 점수로 눈금이 줄어듦) 되돌아감.
+   반환 = 새 자리, c.spd = 지금 속도(다리 빠르기·먼지에 씀) */
+function pace(c, cur, T, dt, o) {
+  c.mom = Math.max(0, (c.mom || 0) - dt * 0.15);
+  const ahead = cur - T; let nx, v;
+  if (ahead > o.cap) {   // 너무 앞 → 되돌아감
+    nx = o.back ? Math.max(T, cur - o.back * dt) : lerp(cur, T + o.cap * 0.5, 1 - Math.pow(0.15, dt)); v = 0;
+  } else if (ahead < -0.02) { v = Math.max(o.sprint * (1 + 0.5 * c.mom), -ahead * 3); nx = cur + v * dt; }
+  else { v = o.cruise * (1 + c.mom) * Math.max(0, 1 - Math.max(0, ahead) / o.cap); nx = cur + v * dt; }
+  c.spd = lerp(c.spd || 0, v, 0.15);
+  return Math.min(nx, o.hi);
+}
 const V = { a: null, b: null };
 function frame() {
   requestAnimationFrame(frame);
@@ -417,7 +433,10 @@ function frame() {
   const night = new THREE.Color(0x0e1a55);
   S.chars.forEach((c) => {
     const kk = S.mode === 'race' ? 1 - Math.pow(0.02, dt) : k;
-    const ox = c.x, oz = c.z; c.x = lerp(c.x, c.tx, kk); c.z = lerp(c.z, c.tz, kk);
+    const ox = c.x, oz = c.z;
+    if (S.mode === 'race') { c.x = pace(c, c.x, c.tx, dt, { sprint: 10, cruise: 0.6, cap: 1.0, hi: FINISH_X }); c.speed = 0.55 + Math.min(c.spd, 14) / 9; c.lp = (c.lp || 0) + dt * c.speed; }   // 🏃 멈추지 않고
+    else { c.x = lerp(c.x, c.tx, kk); c.speed = 1; c.lp = (c.lp || 0) + dt; }
+    c.z = lerp(c.z, c.tz, kk);
     if (c.step >= 0) c.ty = S.steps[c.step].h; c.y = lerp(c.y, c.ty, 1 - Math.pow(0.00001, dt));
     const mv = Math.hypot(c.x - ox, c.z - oz) / dt;
     const yawT = mv > 0.9 && S.mode !== 'race' && S.mode !== 'ready' && S.mode !== 'rank' ? Math.atan2(c.x - ox, c.z - oz) : c.tyaw;
