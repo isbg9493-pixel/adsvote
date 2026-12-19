@@ -438,7 +438,8 @@ function race(th, P, late) {
   function plate3d(id, rank, tot) {
     var o = r.opts[id], v = shown[id], m = medalOf(id, rank);
     var pc = tot ? Math.round(cur[id] / tot * 1000) / 10 + '%' : '0%', sc = r.showScore || r.type === 'survey' ? valTxt(v) : '';
-    return '<b class="pn">' + (m ? m + ' ' : '<i class="rk">' + (rank + 1) + '</i>') + esc(shortName(o)) + '</b><span class="pv">' + (sc ? '<em>' + sc + '</em>' : '') + '<strong>' + pc + '</strong></span>';
+    return '<b class="pn">' + (m ? m + ' ' : '<i class="rk">' + (rank + 1) + '</i>') + esc(shortName(o)) + '</b><span class="pv">' + (sc ? '<em>' + sc + '</em>' : '') + '<strong>' + pc + '</strong></span>' +
+      '<span class="pbar"><span style="width:' + (tot ? Math.min(100, cur[id] / tot * 100) : 0).toFixed(1) + '%"></span></span>';   // 득표율 막대(2026-12-19)
   }
 
   function frame(now) {
@@ -464,7 +465,7 @@ function race(th, P, late) {
       if (now - last3d > 90) {   // 이름표 글은 1초에 열 번 정도만 바꿈(캐릭터 움직임은 stage3d 가 부드럽게)
         last3d = now;
         var lead = cur[order[0]] > 0 && (order.length < 2 || cur[order[0]] > cur[order[1]]) ? L.indexOf(order[0]) : -1;
-        S3().race(L.map(function (id) { return shown[id]; }), finalMax, L.map(function (id) { return tag3d(id, rankOf[id]); }), lead, true, L.map(function (id) { return plate3d(id, rankOf[id], tot); }));
+        S3().race(L.map(function (id) { return shown[id]; }), finalMax, L.map(function (id) { return tag3d(id, rankOf[id]); }), lead, true, L.map(function (id) { return plate3d(id, rankOf[id], tot); }), L.map(function (id) { return rankOf[id]; }));
       }
     } else {
       if (!fixedLanes && now - lastSort > 800) { shownOrder = order; lastSort = now; }
@@ -489,7 +490,7 @@ function race(th, P, late) {
     $('clock').textContent = done ? clockText(ev[done - 1]) + ' 표까지' : '';
     if (p >= 1 && done >= E && ids.every(function (id) { return Math.abs(shown[id] - cur[id]) < 0.02; })) {
       RS.playing = false;
-      if (is3d) { var l2 = L.indexOf(order[0]); S3().race(L.map(function (id) { return cur[id]; }), finalMax, L.map(function (id) { return tag3d(id, rankOf[id]); }), l2, false, L.map(function (id) { return plate3d(id, rankOf[id], tot); })); }
+      if (is3d) { var l2 = L.indexOf(order[0]); S3().race(L.map(function (id) { return cur[id]; }), finalMax, L.map(function (id) { return tag3d(id, rankOf[id]); }), l2, false, L.map(function (id) { return plate3d(id, rankOf[id], tot); }), L.map(function (id) { return rankOf[id]; })); }
       setTimeout(function () { if (!RS.playing && $('ticker')) finale(); }, 2200);
       tick('🏁 개표 완료!', true);
       return;

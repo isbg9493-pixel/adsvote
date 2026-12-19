@@ -277,13 +277,13 @@ function ensureN(labels, nums, theme) {
 }
 const hideSteps = () => S.steps.forEach((s) => { s.th = 0; });
 function setCam(p, l, shift) { S.cam.tp = p; S.cam.tl = l; S.tshift = shift || [0, 0]; }
-Stage3D.idle = function () {
+Stage3D.idle = function () { S.racing = false;
   S.mode = 'idle'; hideSteps();
   S.chars.forEach((c) => { gear(c, false); c.tagOn = false; c.tz = BACK_Z; c.tdim = 0.6; c.anim = 'idle'; c.step = -1; c.ty = 0; c.crown.visible = false; });
   setCam([0, 3.4, 17], [0, 3.2, 0]);
 };
 /** 출발선에서 몸 풀기 (3·2·1 동안) */
-Stage3D.ready = function (labels, nums, theme) {
+Stage3D.ready = function (labels, nums, theme) { S.racing = false;
   ensureN(labels, nums, theme); S.mode = 'ready'; hideSteps(); if (S.trackG) S.trackG.visible = true;
   // 출발선을 오른쪽 앞에서 비스듬히 — 줄 선 선수들이 한눈에(오른쪽을 보고 서 있음)
   const W = S.n * S.laneW, a = Math.max(1, 1.78 / camera.aspect);
@@ -307,9 +307,11 @@ function raceCam() {
   setCam([1.3, 3 + d * 0.78, W / 2 + d * 0.6], [1.3, 0, -W * 0.05], [0.11, 0.045]);   // 높이 내려다봐서 레인 사이가 넓게(전광판 칸도 커짐)
 }
 /** 개표 중: values[i] / max 만큼 결승선 쪽으로. lead = 지금 1위 번호(-1 이면 없음). live=false 면 도착 뒤 멈춰 섬 */
-Stage3D.race = function (values, max, tags, lead, live, plates) {
+Stage3D.race = function (values, max, tags, lead, live, plates, ranks) {   // ranks: 전광판 순위판을 쌓을 등수(없으면 values 순)
   if (!S.n) return;
-  if (S.mode !== 'race' && S.mode !== 'rank') raceCam();
+  if (S.mode !== 'race' && S.mode !== 'rank') { raceCam(); S.wide = { p: S.cam.tp.slice(), l: S.cam.tl.slice(), s: S.tshift.slice() }; }
+  S.vals = values.map((x) => x || 0); S.ranks = ranks || null;
+  if (live) direct(lead); else if (S.racing) { S.racing = false; if (S.wide) setCam(S.wide.p, S.wide.l, S.wide.s); }   // 개표가 끝나면 다시 한 화면
   if (S.trackG) S.trackG.visible = true;
   S.mode = live ? 'race' : 'rank'; hideSteps();
   const m = Math.max(1e-9, max);
@@ -320,7 +322,7 @@ Stage3D.race = function (values, max, tags, lead, live, plates) {
     c.tx = lerp(x0, FINISH_X, Math.min(1, v / m));
     if (S.theme === 'swim') c.anim = live ? 'swim' : (isLead ? 'treadCheer' : 'tread');
     else if (S.theme === 'car') c.anim = live ? 'drive' : (isLead ? 'driveCheer' : 'drive');
-    else c.anim = live ? 'run' : (isLead ? 'cheer' : 'idle');
+    else c.anim = live ? 'run' : (isLead ? 'cheer' : 'jog');   // 개표가 끝나도 가만히 있지 않고 제자리 뛰기
     gear(c, true); c.tdim = 0; c.tyaw = Math.PI / 2; c.tagOn = true;   // 오른쪽(도착)을 보고 달림
     c.speed = live ? 0.85 + (v > (c.lastV || 0) ? 0.5 : 0) : 1; c.lastV = v;
     c.crown.visible = isLead; setFace(c, isLead ? 'happy' : 'normal');
@@ -330,8 +332,28 @@ Stage3D.race = function (values, max, tags, lead, live, plates) {
     c.plate.classList.toggle('lead', isLead);
   });
 };
+/* ---------- 🎥 중계 감독 (2026-12-19, 문제 이어달리기에서 가져옴): 개표 중 구도를 돌려 가며 박진감 있게 ----------
+   wide(경기장 전체 = 예전 raceCam) → chase(옆에서 무리를 따라감) → hero(1위 가까이) → low(도착 쪽 땅에서 달려오는 무리) …
+   1위가 바뀌면 그 후보에 붙는다. wide 가 아닐 때 왼쪽 레인 전광판은 '순위판'으로 바뀌어 등수대로 쌓인다(placePlates). */
+const ROT = [['wide', 4.5], ['chase', 6], ['hero', 3.8], ['wide', 3.5], ['low', 4.5], ['chase', 5.5]];
+function direct(lead) {
+  const D = S.dir || (S.dir = { k: 0, shot: 'wide', until: S.t + 4.5, focus: 0, lead: -1, cool: 0 });
+  if (S.racing !== true) { S.racing = true; D.k = 0; D.shot = 'wide'; D.until = S.t + 4.5; D.lead = -1; }
+  if (lead >= 0 && D.lead >= 0 && lead !== D.lead && S.t > D.cool) { D.shot = 'hero'; D.focus = lead; D.until = S.t + 3.2; D.cool = S.t + 5.7; }
+  if (lead >= 0) D.lead = lead;
+}
+const fitW = (w) => w / 2 / Math.tan(camera.fov * Math.PI / 360) / camera.aspect;
+function aim() {
+  const D = S.dir, W0 = S.wide; if (!D || !W0 || !S.chars.length) return null;
+  if (S.t > D.until) { D.k = (D.k + 1) % ROT.length; D.shot = ROT[D.k][0]; D.until = S.t + ROT[D.k][1]; if (D.shot === 'hero') D.focus = Math.max(0, D.lead); }
+  if (D.shot === 'wide') return W0;
+  const dz = S.n * S.laneW, xs = S.chars.map((c) => c.x), mx = xs.reduce((a, b) => a + b, 0) / xs.length, lo = Math.min(...xs), hi = Math.max(...xs);
+  if (D.shot === 'chase') { const span = Math.max(11, hi - lo + 8), d = Math.max(fitW(span), dz * 1.6); return { p: [mx - 1, d * 0.45, d * 0.9], l: [mx + 2.5, 0.6, -dz * 0.05], s: [0.1, 0.03] }; }
+  if (D.shot === 'hero') { const c = S.chars[Math.min(D.focus, S.chars.length - 1)]; return { p: [c.x + 4.4, 3.2, c.z + 4.8], l: [c.x - 0.4, 0.9, c.z], s: [0.08, 0] }; }
+  return { p: [Math.min(FINISH_X + 2, hi + 9), 1.3, dz / 2 + 8.5], l: [mx - 2, 0.9, 0], s: [0.1, 0] };   // low
+}
 /** 시상대: top = [{i, r, html}] (1~3등), rest = [{i, html}]. 3등 → 2등 → 1등 차례로 단이 솟는다 */
-Stage3D.podium = function (top, rest, sx) {   // sx: 무대를 옆으로 미는 화면 비율(오른쪽 순위표 자리만큼 왼쪽으로 = 음수)
+Stage3D.podium = function (top, rest, sx) { S.racing = false;   // sx: 무대를 옆으로 미는 화면 비율(오른쪽 순위표 자리만큼 왼쪽으로 = 음수)
   if (!S.n) return;
   S.mode = 'podium';
   if (S.trackG) S.trackG.visible = false;   // 시상대는 잔디 위에 — 경기장(물·아치)이 단을 가리지 않게
@@ -375,6 +397,7 @@ function pose(c, t, dt) {
     aL = -1.15; aR = a === 'driveCheer' ? -2.9 + s(t * 8) * 0.2 : -1.15; zL = 0.25; zR = a === 'driveCheer' ? 0.2 : -0.25;
     c.wheels.forEach((wh) => { wh.rotation.x -= dt * (S.mode === 'race' ? 9 * c.speed : 1.5); });
   }
+  else if (a === 'jog') { const w = t * 9 + ph; lL = s(w) * 0.55; lR = -lL; aL = -lL * 0.8 - 0.3; aR = lL * 0.8 - 0.3; zL = -0.2; zR = 0.2; bob = ab(Math.cos(w)) * 0.11; lean = 0.08; hz = s(w * 0.5) * 0.06; }
   else if (a === 'ready') { const w = t * 5.5 + ph; bob = ab(s(w)) * 0.07; aL = s(w) * 0.55; aR = -aL; lL = s(w) * 0.25; lR = -lL; }
   else { bob = s(t * 2 + ph) * 0.012; aL = s(t * 1.5 + ph) * 0.06; aR = -aL; hz = s(t * 0.9 + ph) * 0.05; }
   if (c.hop > 0) { c.hop = Math.max(0, c.hop - dt * 1.9); bob += s((1 - c.hop) * Math.PI) * 0.55; }
@@ -405,7 +428,9 @@ function frame() {
   });
   if (S.waterTex) S.waterTex.offset.y -= dt * 0.08;   // 물결
   // 카메라
-  const C = S.cam; for (let i = 0; i < 3; i++) { C.p[i] = lerp(C.p[i], C.tp[i], k * 0.55); C.l[i] = lerp(C.l[i], C.tl[i], k * 0.55); }
+  if (S.mode === 'race' && S.racing) { const A = aim(); if (A) { S.cam.tp = A.p; S.cam.tl = A.l; S.tshift = A.s; } }
+  const C = S.cam, kc = S.mode === 'race' ? k * 0.38 : k * 0.55;   // 개표 중에는 중계 카메라처럼 천천히 미끄러짐
+  for (let i = 0; i < 3; i++) { C.p[i] = lerp(C.p[i], C.tp[i], kc); C.l[i] = lerp(C.l[i], C.tl[i], kc); }
   S.shift[0] = lerp(S.shift[0], S.tshift[0], k * 0.55); S.shift[1] = lerp(S.shift[1], S.tshift[1], k * 0.55);
   const sway = S.mode === 'idle' ? Math.sin(t * 0.25) * 2.5 : Math.sin(t * 0.4) * 0.12;
   camera.position.set(C.p[0] + sway, C.p[1], C.p[2]); camera.lookAt(C.l[0], C.l[1], C.l[2]);
@@ -422,6 +447,18 @@ function frame() {
 function placePlates(W, Hh) {
   const on = (S.mode === 'race' || S.mode === 'rank') && S.chars.some((c) => c.plateHtml);
   if (!on) { S.chars.forEach((c) => { if (c.plate.style.display !== 'none') c.plate.style.display = 'none'; }); return; }
+  // 🏆 가까이 잡은 구도(wide 가 아닐 때): 레인 자리 대신 왼쪽에 등수대로 쌓는 순위판 — 줄이 미끄러지며 자리를 바꾼다
+  if (S.mode === 'race' && S.racing && S.dir && S.dir.shot !== 'wide') {
+    const v = S.vals || [], R = S.ranks, ord = S.chars.map((c, i) => i).sort((a, b) => (R ? (R[a] - R[b]) : (v[b] || 0) - (v[a] || 0)) || a - b);
+    const hh = Math.max(40, Math.min(58, (Hh - (S.top || 80) - 30) / Math.max(1, S.n) - 6)), pw = Math.max(210, Math.min(360, W * 0.22)), y0 = (S.top || 80) + 12;
+    ord.forEach((i, r) => {
+      const c = S.chars[i]; if (!c.plateHtml) { c.plate.style.display = 'none'; return; }
+      if (c.plate.style.display === 'none') c.plate.style.display = '';
+      c.plate.style.width = pw + 'px'; c.plate.style.height = hh + 'px'; c.plate.style.setProperty('--ph', hh + 'px');
+      c.plate.style.transform = 'translate(' + Math.max(10, W * 0.015).toFixed(0) + 'px,' + (y0 + r * (hh + 6)).toFixed(0) + 'px)';
+    });
+    return;
+  }
   const pts = S.chars.map((c, i) => { V.a.set(START_X - 0.8, 0.45, laneZ(i)).project(camera); return { x: (V.a.x * 0.5 + 0.5) * W, y: (-V.a.y * 0.5 + 0.5) * Hh }; });
   const left = Math.max(10, W * 0.02), right = Math.min.apply(null, pts.map((p) => p.x)) - 10, pw = Math.max(170, Math.min(W * 0.26, right - left));
   S.chars.forEach((c, i) => {
@@ -445,7 +482,7 @@ function placeTags(W, Hh) {
     if (!c.tagOn) { if (c.tag.style.display !== 'none') c.tag.style.display = 'none'; return; }
     if (c.foot) V.a.set(c.x, c.y - 0.03, c.z + 0.42 * c.sc).project(camera);
     else V.a.set(c.x, c.y + (1.78 + c.rig.position.y * 0.5 + (c.crown.visible ? 0.22 : 0)) * c.sc, c.z).project(camera);
-    if (V.a.z > 1) { c.tag.style.display = 'none'; return; }
+    if (V.a.z > 1 || (S.mode === 'race' && S.racing && (Math.abs(V.a.x) > 1.04 || Math.abs(V.a.y) > 1.04))) { c.tag.style.display = 'none'; return; }   // 가까이 잡은 구도에서 화면 밖 이름표는 숨김
     if (c.tag.style.display === 'none') c.tag.style.display = '';
     if (!c.tagW) { c.tag.style.setProperty('--lift', '0px'); c.tagW = c.tag.offsetWidth || 1; c.tagH = c.tag.offsetHeight || 1; c.lift = -1; }   // 글이 바뀐 뒤 한 번만 잰다
     c.sx = (V.a.x * 0.5 + 0.5) * W; c.sy = (-V.a.y * 0.5 + 0.5) * Hh + (c.foot ? 5 : 0);
