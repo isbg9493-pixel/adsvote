@@ -32,6 +32,14 @@ function toast(msg, ms) {
   t.textContent = msg; t.classList.remove('hidden');
   clearTimeout(t._h); t._h = setTimeout(function () { t.classList.add('hidden'); }, ms || 3200);
 }
+/** 오류를 사람 말로 — 원래 코드는 콘솔에만 남긴다 (2026-12-20 디자인 검토) */
+function errWhy(e) {
+  try { console.warn(e); } catch (x) {}
+  var c = String((e && (e.code || e.message)) || e || '');
+  if (/permission/i.test(c)) return '권한이 없어요. ⚙️ 설정에서 보안 규칙을 새로 게시해 주세요';
+  if (/network|unavailable|offline|failed to fetch|timeout/i.test(c)) return '인터넷 연결을 확인하고 다시 시도해 주세요';
+  return '잠시 뒤 다시 시도해 주세요';
+}
 /** 지금 주소의 폴더 */
 function baseURL() { return location.origin + location.pathname.replace(/[^/]*$/, ''); }
 /** 다른 화면 주소: 기본 Firebase가 아니면 ?fb= 를 붙여 준다 */

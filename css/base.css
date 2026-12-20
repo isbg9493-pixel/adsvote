@@ -15,7 +15,7 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .btn.main{background:var(--main);color:#fff;box-shadow:0 6px 18px rgba(59,91,219,.28)}
 .btn.yellow{background:linear-gradient(180deg,var(--yellow),var(--yellow2));color:#3a2800;box-shadow:0 6px 18px rgba(255,180,0,.3)}
 .btn.navy{background:var(--navy);color:#fff}
-.btn.danger{background:#fde8e8;color:var(--bad)}
+.btn.danger{background:#fde8e8;color:#a8262b}
 .btn.ghost{background:transparent;border:1.5px solid var(--line)}
 .btn.big{padding:16px 28px;font-size:20px;border-radius:18px}
 .btn.sm{padding:7px 12px;font-size:14px;border-radius:10px}
@@ -29,7 +29,7 @@ textarea{resize:vertical;line-height:1.6}
 .err{color:var(--bad);font-weight:700}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:#1f2a5aee;color:#fff;padding:14px 22px;border-radius:14px;font-size:17px;z-index:3000;max-width:90vw;white-space:pre-line;text-align:center}
-.conn{position:fixed;left:0;right:0;top:0;z-index:4000;background:var(--bad);color:#fff;text-align:center;font-weight:800;padding:6px;font-size:15px;transform:translateY(-100%);transition:transform .3s}
+.conn{position:fixed;left:0;right:0;top:0;z-index:4000;background:#c43c3c;color:#fff;text-align:center;font-weight:800;padding:6px;font-size:15px;transform:translateY(-100%);transition:transform .3s}
 .conn.bad{transform:none}
 .fail{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center}
 .fail-ico{font-size:80px}
@@ -58,7 +58,7 @@ table.tb{width:100%;border-collapse:collapse;font-size:15px}
 .tb th{background:var(--soft);font-weight:800;font-size:14px;position:sticky;top:0}
 .tb td.num,.tb th.num{text-align:right;font-variant-numeric:tabular-nums}
 .pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:800;background:var(--soft);color:var(--main2)}
-.pill.ok{background:#e1f5ec;color:var(--ok)}
+.pill.ok{background:#e1f5ec;color:#14704c}
 .pill.no{background:#fde8e8;color:var(--bad)}
 .pill.y{background:#fff3cf;color:#8a5a00}
 
